@@ -9,6 +9,12 @@
   // Once per frame: an added site (Options) whose pattern also covers Review would run this a second time
   if (globalThis.__storylineReviewBridge) return;
   globalThis.__storylineReviewBridge = true;
+  // In a course opened from a .zip, this runs as a script of the course's page, inside the extension (package/store.js
+  // adds it), not as a content script. The side panel's messages to a tab don't reach extension pages, so there it
+  // sends them to the whole extension, with the tab's id, and this answers only those for its own tab.
+  const inExtension = location.protocol === 'chrome-extension:';
+  let myTab = null;
+  if (inExtension) chrome.tabs.getCurrent(t => { myTab = t ? t.id : null; });
   const SETTINGS_KEY = 'storylineReviewTools.settings';
   const RELOADS_KEY = 'storylineReviewTools.reloads';
   const norm = s => ({ freeNav: !!(s && s.freeNav), seekbar: !!(s && s.seekbar), nav: !!(s && s.nav), unhide: !!(s && s.unhide), menuNumbers: !!(s && s.menuNumbers), answers: !!(s && s.answers) });
@@ -50,12 +56,13 @@
     started = state.settings;
     lastState = state;
     reloadIfOutOfDate();
-    if (state.player && !reloading) chrome.runtime.sendMessage({ type: 'state', state }).catch(() => {});   // fails harmlessly when the side panel is closed
+    if (state.player && !reloading) chrome.runtime.sendMessage(inExtension ? { type: 'state', state, tabId: myTab } : { type: 'state', state }).catch(() => {});   // fails harmlessly when the side panel is closed
   });
 
   // The side panel asks every frame in the tab; only a frame running a Storyline course answers
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (!lastState || !lastState.player) return;
+    if (inExtension && (!msg || msg.tabId == null || msg.tabId !== myTab)) return;
     if (msg && msg.type === 'get-state') sendResponse({ state: lastState });
     else if (msg && msg.type === 'reload') { sendResponse({ ok: true }); location.reload(); }
     else if (msg && msg.type === 'goto') { sendResponse({ ok: true }); document.dispatchEvent(new CustomEvent('storyline-review-tools:goto', { detail: msg.slide || '' })); }

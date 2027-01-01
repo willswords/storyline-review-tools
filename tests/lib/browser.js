@@ -55,6 +55,7 @@ async function launch({ browser = 'edge', extension = null, width = 1440, height
   const args = ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, `--window-size=${width},${height}`,
     '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--no-first-run',
     '--disable-component-update', '--disable-background-networking', '--disable-gpu'];
+  if (process.getuid && process.getuid() === 0) args.push('--no-sandbox');   // (Linux as root, such as a container)
   if (extension) args.push('--remote-debugging-pipe', '--enable-unsafe-extension-debugging');
   args.push('about:blank');
   const proc = spawn(exe, args, { stdio: extension ? ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] : 'ignore' });

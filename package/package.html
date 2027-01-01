@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Open a course from a .zip · Storyline Review Tools</title>
+<link rel="stylesheet" href="package.css">
+</head>
+<body>
+<!-- No course chosen: upload one, or reopen a recent upload -->
+<main id="pick" class="pick" hidden>
+  <h1>Open a course from a .zip</h1>
+  <p class="intro">Choose a published course: a SCORM package (<b>Publish › LMS</b> in Storyline) or Storyline’s web output, as a .zip. It opens here, in this browser: nothing is uploaded anywhere.</p>
+  <label class="drop" id="drop" for="file">
+    <input type="file" id="file" accept=".zip,application/zip,application/x-zip-compressed">
+    <span class="drop-main">Drop a .zip here, or <u>choose a file</u></span>
+    <span class="drop-sub">A Storyline course opens with a summary, then plays with every Storyline Review Tools option. Any other SCORM course plays with a test LMS that shows what it reports.</span>
+  </label>
+  <div class="progress" id="progress" role="status" aria-live="polite" hidden><div class="bar"><span id="bar"></span></div><span id="progressText"></span></div>
+  <div class="error" id="error" role="alert" hidden></div>
+  <h2 id="recentHead" hidden>Recent uploads</h2>
+  <ul class="recent" id="recent"></ul>
+  <p class="note" id="keepNote" hidden></p>
+</main>
+
+<!-- A course chosen: its bar, then the summary or the course -->
+<div id="course" class="course" hidden>
+  <header class="bar-top">
+    <div class="who">
+      <div class="title" id="title"></div>
+      <div class="meta" id="meta"></div>
+    </div>
+    <div class="actions">
+      <button id="btnSummary" class="btn">Summary</button>
+      <button id="btnPlay" class="btn primary">Play course</button>
+      <button id="btnRestart" class="btn" title="Clear what the course has reported to the test LMS, and start it again from the beginning" hidden>Restart</button>
+      <a id="btnOther" class="btn" href="package.html">Open another .zip</a>
+    </div>
+  </header>
+  <div class="blocked" id="blocked" role="alert" hidden></div>
+  <div class="lms-toast" id="toast" role="status" aria-live="assertive" hidden></div>
+  <!-- Any other SCORM course: its details (the side panel shows what it reports) -->
+  <main class="details" id="details" hidden></main>
+  <iframe id="frame" title="Course" allow="autoplay; fullscreen" allowfullscreen hidden></iframe>
+</div>
+
+<script src="../src/unzip.js"></script>
+<script src="store.js"></script>
+<script src="lms.js"></script>
+<script src="package.js"></script>
+</body>
+</html>

@@ -1,0 +1,175 @@
+// Storyline Review Tools: the page for a course opened from a .zip (package.html).
+// Without ?id=, it takes a .zip (chosen or dropped), stores it (store.js) and opens it; it also lists the recent uploads.
+// With ?id=<package>, it shows that course: a Storyline course starts on its summary (summary.js, in a frame), any other
+// SCORM course on its details; Play course opens the package's launch page in the frame, with the test LMS (lms.js)
+// on this page for its SCORM code to find. For a course that isn't Storyline, this page also answers the side panel
+// (as bridge.js does in a Storyline course), with what the course has reported to the test LMS.
+'use strict';
+const store = window.__storylineReviewPackages;
+const lms = window.__storylineReviewLms;
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const params = new URLSearchParams(location.search);
+const sizeOf = n => n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0) + ' MB';
+const kindOf = p => p.storyline ? 'Storyline' + (p.scorm ? ', SCORM ' + (p.scormVersion || '') : ', web output') : 'SCORM ' + (p.scormVersion || '');
+
+// ── Choosing a .zip ──
+async function showPick(message) {
+  $('pick').hidden = false;
+  $('course').hidden = true;
+  document.title = 'Open a course from a .zip · Storyline Review Tools';
+  if (message) showError(message);
+  await showRecent();
+}
+function showError(text) { $('error').hidden = !text; $('error').textContent = text || ''; }
+async function showRecent() {
+  const items = await store.list();
+  $('recentHead').hidden = $('keepNote').hidden = !items.length;
+  $('keepNote').textContent = 'The last ' + store.KEEP + ' uploads are kept in this browser; older ones are removed. Changes since an earlier version still compares a new upload with the versions of a course opened before.';
+  $('recent').innerHTML = items.map(p => '<li><div class="what"><div class="name">' + esc(p.title) + '</div><div class="sub">' +
+    esc([p.fileName, sizeOf(p.size), kindOf(p), 'uploaded ' + new Date(p.added).toLocaleString()].join(' · ')) + '</div></div>' +
+    '<a class="btn" href="package.html?id=' + esc(p.id) + '">Open</a><button class="btn" data-remove="' + esc(p.id) + '">Remove</button></li>').join('');
+}
+$('recent').addEventListener('click', async e => {
+  const b = e.target.closest('[data-remove]');
+  if (!b) return;
+  b.disabled = true;
+  await store.remove(b.dataset.remove);
+  showRecent();
+});
+async function upload(file) {
+  if (!file) return;
+  showError('');
+  if (!/\.zip$/i.test(file.name) && !/zip/.test(file.type)) return showError('“' + file.name + '” isn’t a .zip file.');
+  $('progress').hidden = false;
+  $('bar').style.width = '0';
+  $('progressText').textContent = 'Reading ' + file.name + '…';
+  try {
+    const entry = await store.add(file, (done, total) => {
+      $('bar').style.width = Math.round(done / total * 100) + '%';
+      $('progressText').textContent = 'Unzipping: ' + done + ' of ' + total + ' files';
+    });
+    location.href = 'package.html?id=' + encodeURIComponent(entry.id);
+  } catch (err) {
+    $('progress').hidden = true;
+    showError('This .zip can’t be opened. ' + (err && err.message || err));
+  }
+}
+$('file').addEventListener('change', e => { upload(e.target.files[0]); e.target.value = ''; });
+const drop = $('drop');
+for (const ev of ['dragenter', 'dragover']) drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); });
+for (const ev of ['dragleave', 'drop']) drop.addEventListener(ev, () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => { e.preventDefault(); upload(e.dataTransfer.files[0]); });
+// (a file dropped anywhere else on the page would open it in the tab)
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => { e.preventDefault(); if (!$('pick').hidden) upload(e.dataTransfer.files[0]); });
+
+// ── A course ──
+let entry = null, view = null, lmsSnap = null, myTab = null;
+chrome.tabs.getCurrent(t => { myTab = t ? t.id : null; sendState(); });
+
+async function showCourse(id) {
+  entry = await store.touch(id);
+  if (!entry) return showPick('That upload is no longer kept in this browser. Choose the .zip again.');
+  // For the test LMS (the mastery score), the summary (title, publish time) and hook.js (the package's details)
+  window.__storylineReviewPackage = entry;
+  lms.reset();
+  $('pick').hidden = true;
+  $('course').hidden = false;
+  document.title = entry.title + ' · Storyline Review Tools';
+  $('title').textContent = entry.title;
+  $('meta').textContent = [entry.fileName, sizeOf(entry.size), kindOf(entry)].join(' · ');
+  $('btnSummary').textContent = entry.storyline ? 'Summary' : 'Details';
+  setView(params.get('view') === 'play' ? 'play' : 'summary');
+}
+function setView(v) {
+  view = v;
+  const url = new URL(location.href);
+  if (v === 'play') url.searchParams.set('view', 'play'); else url.searchParams.delete('view');
+  history.replaceState(null, '', url);
+  $('btnSummary').setAttribute('aria-pressed', String(v !== 'play'));
+  $('btnPlay').hidden = v === 'play';
+  $('btnRestart').hidden = v !== 'play';
+  const frame = $('frame');
+  if (v === 'play') {
+    frame.hidden = false; $('details').hidden = true;
+    frame.src = store.urlFor(entry.id, entry.launch) + (entry.parameters || '');
+  } else if (entry.storyline) {
+    frame.hidden = false; $('details').hidden = true;
+    frame.src = store.urlFor(entry.id, entry.storyDir + store.SUMMARY_PAGE);
+  } else {
+    frame.hidden = true; frame.src = 'about:blank';
+    $('details').hidden = false;
+    showDetails();
+  }
+  sendState();
+}
+$('btnSummary').addEventListener('click', () => setView('summary'));
+$('btnPlay').addEventListener('click', () => setView('play'));
+$('btnRestart').addEventListener('click', () => { lms.reset(); lastStatus = null; setView('play'); });
+
+// A course that isn't Storyline: what the package says about itself
+function showDetails() {
+  const rows = [
+    ['Package', entry.scorm ? 'SCORM ' + (entry.scormVersion || '(version not stated)') : 'Web page'],
+    ['Launches', entry.launch + (entry.parameters || '')],
+    ['Mastery score', entry.masteryScore != null ? entry.masteryScore + '%' : 'None set in imsmanifest.xml'],
+    ['Files', String(entry.files)]
+  ];
+  $('details').innerHTML = '<div class="inner"><h1>' + esc(entry.title) + '</h1>' +
+    '<p class="muted">This isn’t a Storyline course, so the Storyline options, slide text, version changes and quiz answers aren’t available. ' +
+    'Press <b>Play course</b> to play it with the test LMS: the side panel’s Completion section shows what it reports.</p>' +
+    '<dl>' + rows.map(([k, v]) => '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>').join('') + '</dl></div>';
+}
+
+// Code the extension's pages can't run (frame-watch.js reports it): said once above the course
+const blocked = new Map();
+window.__storylineReviewBlocked = r => {
+  const key = r.directive + ' ' + (r.blocked || '') + ' ' + r.source + ':' + r.line;
+  if (blocked.has(key) || blocked.size > 20) return;
+  blocked.set(key, r);
+  const evals = [...blocked.values()].some(x => x.blocked === 'eval' || /unsafe-eval/.test(x.directive) || /eval/.test(x.blocked));
+  $('blocked').hidden = false;
+  $('blocked').innerHTML = '⚠ This course tried to run ' + (evals ? 'code from text (eval)' : 'a script') + ', which Chrome doesn’t allow in a page inside an extension, so parts of it may not work here. ' +
+    'Check it on Articulate Review or in your LMS as well.<details><summary>What was blocked</summary>' +
+    [...blocked.values()].map(x => '<code>' + esc(x.directive + (x.blocked ? ' · ' + x.blocked : '') + ' · ' + (x.source || x.page) + (x.line ? ':' + x.line : '') + (x.sample ? '\n' + x.sample : '')) + '</code>').join('') + '</details>';
+};
+
+// ── Not Storyline: answering the side panel, and a message when the status changes ──
+const WORDS = { passed: 'Marked passed', completed: 'Marked complete', failed: 'Marked failed' };
+let lastStatus = null, toastTimer = 0;
+function genericState() {
+  return {
+    player: true, storyline: false, title: entry.title, playing: view === 'play',
+    package: { scormVersion: entry.scormVersion, launch: entry.launch, masteryScore: entry.masteryScore, fileName: entry.fileName },
+    completion: { lms: lmsSnap }
+  };
+}
+function sendState() {
+  if (!entry || entry.storyline || myTab == null) return;
+  chrome.runtime.sendMessage({ type: 'state', state: genericState(), tabId: myTab }).catch(() => {});   // (fails harmlessly when the panel is closed)
+}
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (!entry || entry.storyline || !msg || msg.tabId == null || msg.tabId !== myTab) return;
+  if (msg.type === 'get-state') sendResponse({ state: genericState() });
+  else if (msg.type === 'reload') { sendResponse({ ok: true }); if (view === 'play') setView('play'); }
+});
+lms.subscribe(s => {
+  lmsSnap = s;
+  if (!entry || entry.storyline) return;
+  if (s.status !== lastStatus) {
+    const was = lastStatus;
+    lastStatus = s.status;
+    if (was !== null && WORDS[s.status]) {
+      const t = $('toast');
+      t.textContent = (s.status === 'failed' ? '✕ ' : '✓ ') + WORDS[s.status] + ' (reported to the test LMS)';
+      t.classList.toggle('fail', s.status === 'failed');
+      t.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { t.hidden = true; }, 8000);
+    }
+  }
+  sendState();
+});
+
+if (params.get('id')) showCourse(params.get('id')); else showPick();

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.10.0
+
+- **Open a course from a .zip.** **Open .zip**, at the top of the side panel, opens a page where you choose or drop a published course's .zip (a SCORM 1.2 or 2004 package, or Storyline's web output). It opens in this browser, inside the extension; nothing is uploaded anywhere.
+  - A Storyline course opens on a summary read from its files without playing it (slides, quiz questions, how it completes, seat time, changes), with the side panel's sections as on Review. **Play course** plays it with every option.
+  - Any other SCORM course opens on its details from `imsmanifest.xml`. The panel hides the Storyline-only sections and says why, and shows the status the course reports.
+  - A **test LMS** on the page takes the course's SCORM calls. **Test LMS received**, under Completion, shows what the course set (status, score) and each change. **Restart** clears it.
+  - **Changes since an earlier version** compares an upload with the builds of the same course uploaded before.
+  - The last 5 uploads are kept, to open again or remove.
+  - Code built from text at run time (`eval`) can't run inside an extension. If a course tries it, the page says so and lists what was blocked.
+- New permission: **unlimitedStorage**, to keep uploaded courses (with their media) in the browser.
+
 ## 1.9.1 (2026-11-11)
 
 - **Courses on reviewmyelearning.com**, a switch of its own in Options (shown to everyone, off by default): turning it on asks Chrome for access to `https://reviewmyelearning.com/content/*` and runs the extension there.

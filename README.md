@@ -32,6 +32,26 @@ After updating the files, click the reload button on the extension's card, then 
 2. Click the **Storyline Review Tools** button (a padlock) in the toolbar. The side panel opens beside the page.
 3. Tick the options you want. The course reloads with them on.
 
+Or open a published course from its .zip, without uploading it to Review: see [Opening a course from a .zip](#opening-a-course-from-a-zip).
+
+### Opening a course from a .zip
+
+**Open .zip**, at the top of the side panel, opens a page in a new tab where you choose (or drop) a published course's .zip: a SCORM package (**Publish › LMS** in Storyline, SCORM 1.2 or 2004) or Storyline's web output. It opens in this browser, inside the extension: nothing is uploaded anywhere.
+
+- **A Storyline course** opens on a **summary**, read from the course's files without playing it: its slides, quiz questions, how it completes, its seat time and what changed since an earlier upload. The side panel shows all of it, as for a course on Review (the quiz answers, How this course completes and so on). **Play course** plays it, with every option working as it does on Review (they reload the course in the page), and This slide, Prev/Next and the completion status following it.
+- **Any other SCORM course** opens on its details from `imsmanifest.xml` (SCORM version, the page it launches, its mastery score). The Storyline options, This slide, Changes since an earlier version and Quiz answers need a Storyline course, so the panel hides them and says so. **Play course** plays it, and Completion shows the status it reports.
+
+Either way, the page stands in for the LMS: a **test LMS** (SCORM 1.2 and 2004) takes every call the course makes. **Test LMS received**, under Completion in the panel, shows what the course set (`cmi.core.lesson_status`, `cmi.completion_status`, `cmi.success_status`, the score) and, in Developer mode, each change as it happens. A message shows on the page when a course that isn't Storyline reports passed, completed or failed. What the course sets is kept while the page is open, so a course reloaded for a new setting resumes, as it would in an LMS; **Restart** clears it and starts again.
+
+**Changes since an earlier version** treats each upload as a version: open the .zip of a new build of the same course and it's compared with the builds uploaded before (uploads aren't compared with versions opened on Review).
+
+The page lists the **last 5 uploads** to open again or remove; older ones are removed (their text is still kept for comparing). Opening the same .zip again reuses the copy already stored.
+
+Limits:
+
+- Pages inside an extension can't run code from text (`eval`, `new Function`). Inline scripts and `on…=""` attributes in the course's pages are moved into files of their own as the .zip is opened, so they run, but a course that builds code from text at run time has that part blocked: the page says so above the course, with what was blocked. If that happens, check the course on Review or in your LMS too.
+- xAPI and cmi5 packages play without a learning record store, so what they'd send isn't shown. Zips over 4 GB (zip64) and password-protected zips can't be opened.
+
 ### Review sites
 
 Besides Articulate Review, the extension can work on courses shared for review on **reviewmyelearning.com**. Turn on **Courses on reviewmyelearning.com** in the extension's Options (right-click the toolbar button › **Options**); Chrome asks you to allow the site. Turning it off takes the access away again.
@@ -192,6 +212,8 @@ Time spent answering questions isn't included (the panel says how many there are
 
 ## How it works
 
+(For a course opened from a .zip, see [How a course from a .zip runs](#how-a-course-from-a-zip-runs) below.)
+
 A Storyline course loads its content as data files (`html5/data/js/frame.js`, `data.js`, and one file per slide), each handed to the player through a function called `globalProvideData`. On Review, the course runs in a frame from `articulateusercontent.com`.
 
 The extension runs a small script in that frame before the Storyline player starts. It wraps `globalProvideData`, and changes each file's content as it arrives:
@@ -206,11 +228,17 @@ For completion, it reads `data.js`'s `scorings` (the Tracking settings) and find
 
 [STORYLINE-NAVIGATION.md](https://github.com/willswords/scorm-test-lms/blob/main/STORYLINE-NAVIGATION.md) in the SCORM Test LMS explains Storyline's navigation locks in detail.
 
+### How a course from a .zip runs
+
+The .zip is read in the page (`src/unzip.js`, using the browser's own `DecompressionStream`) and each file is stored in the extension's Cache Storage. The extension's service worker serves them at `chrome-extension://<id>/pkg/<package>/…`, so the course loads its files as it would from a web server (with byte ranges, so video and audio can seek). As each HTML page is stored, its inline scripts move to files next to it and its `on…=""` attributes become listeners in a script at the end of the page, as the extension's pages require. In a Storyline course, `core.js`, `hook.js` and `bridge.js` are added at the top of every page, where Review gets them as content scripts, so the course changes, the panel and the completion messages all work the same way. The summary is a page stored next to `story.html` that hands `frame.js` and `data.js` to `hook.js` without starting the player.
+
+The package page defines the SCORM APIs (`window.API` and `window.API_1484_11`) that the course's SCORM code looks for in the windows above it. The side panel sends its messages to the extension's pages with the tab's id, since messages to a tab's content scripts don't reach pages inside the extension.
+
 ## What it doesn't unlock
 
 - **Slides whose Next has no destination.** Some slides are designed to move on through their own buttons. Use free navigation to jump past them from the menu.
 - **On-slide buttons that are hidden**, and on-slide buttons, tabs or layers that wait for a variable. They're part of the slide, not the player's controls.
-- **Courses on other sites, until they're added.** It runs on Review's course frames, and on the sites added in Options (see [Other sites](#other-sites)).
+- **Courses on other sites, until they're added.** It runs on Review's course frames, on the sites added in Options (see [Other sites](#other-sites)), and on courses opened from a .zip.
 
 ## Files
 
@@ -220,7 +248,9 @@ For completion, it reads `data.js`'s `scorings` (the Tracking settings) and find
 | `src/core.js` | The Storyline logic: reading settings and locks, building the answer key, filling in answers, reading the tracking settings. Shared with the side panel. |
 | `src/hook.js` | Runs in the course frame before the player: makes the changes, follows the course's completion status, and shows the completion message. |
 | `src/bridge.js` | Connects the course frame to the extension: passes the settings in, reloads the course when they change, reports to the side panel. |
-| `src/background.js` | Opens the side panel from the toolbar button, shows **ON** on it, and runs the course scripts on the sites added in Options. |
+| `src/background.js` | Opens the side panel from the toolbar button, shows **ON** on it, runs the course scripts on the sites added in Options, and serves the files of courses opened from a .zip. |
+| `src/unzip.js` | Reads a .zip, without a library. |
+| `package/` | Opening a course from a .zip: the page (`package.html`, `package.js`), storing the upload and rewriting its pages (`store.js`), the test LMS (`lms.js`), the summary of a Storyline course (`summary.js`), and the report of code the browser blocked (`frame-watch.js`). |
 | `sidepanel/` | The side panel. |
 | `options/` | The Options page: the other sites the extension works on, and which side panel sections show. |
 | `icons/` | The toolbar icon. |
@@ -233,7 +263,7 @@ For completion, it reads `data.js`'s `scorings` (the Tracking settings) and find
 powershell -ExecutionPolicy Bypass -File pack.ps1
 ```
 
-This builds `storyline-review-tools.zip` with only what the extension runs: `manifest.json`, `src/`, `sidepanel/`, `options/`, `icons/` and `LICENSE`. It checks that every file `manifest.json` names is included. Don't zip the folder by hand: that would take in `.git`, the tests, and `tests/courses.json` with your Review links. The zip isn't kept in git.
+This builds `storyline-review-tools.zip` with only what the extension runs: `manifest.json`, `src/`, `sidepanel/`, `options/`, `package/`, `icons/` and `LICENSE`. It checks that every file `manifest.json` names is included. Don't zip the folder by hand: that would take in `.git`, the tests, and `tests/courses.json` with your Review links. The zip isn't kept in git.
 
 ## Testing
 
@@ -241,11 +271,12 @@ This builds `storyline-review-tools.zip` with only what the extension runs: `man
 node tests/run-all.js
 ```
 
-The tests run against real courses: your own Review links and a published quiz, listed in `tests/courses.json` (not in git). [tests/README.md](tests/README.md) explains how to set them up and what each test checks.
+Most tests run against real courses: your own Review links and a published quiz, listed in `tests/courses.json` (not in git). The .zip tests (`unzip`, `package`) make their own small packages and need no course. [tests/README.md](tests/README.md) explains how to set them up and what each test checks.
 
 ## Permissions
 
 - **storage:** to remember the options.
+- **unlimitedStorage:** to keep the courses opened from a .zip (with their audio and video) in this browser, beyond the usual storage limit.
 - **sidePanel:** to show the side panel.
 - Content scripts run on `https://articulateusercontent.com/review/*`, the frames Review shows courses in, and on the sites added in Options.
 - **scripting:** to run the course scripts on the sites added in Options.

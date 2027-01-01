@@ -33,6 +33,24 @@
     errors: []
   };
   const startedAt = Date.now();
+
+  // ── A course opened from a .zip (package/package.html, inside the extension) ──
+  // The package page above this frame has the package's details and the test LMS the course reports to. The summary
+  // (package/summary.js) hands this hook the course's data files without a player, so nothing is played or watched.
+  const fromPackage = location.protocol === 'chrome-extension:' && location.pathname.startsWith('/pkg/');
+  const packagePage = (() => { try { return fromPackage && window.top !== window ? window.top : null; } catch (e) { return null; } })();
+  const summary = () => !!window.__storylineReviewSummary;
+  if (packagePage) {
+    const p = packagePage.__storylineReviewPackage;
+    if (p) state.package = { scormVersion: p.scormVersion || '', launch: p.launch || '', masteryScore: p.masteryScore != null ? p.masteryScore : null, fileName: p.fileName || '', scorm: !!p.scorm };
+  }
+  function watchLms() {
+    const hub = packagePage && packagePage.__storylineReviewLms;
+    if (!hub || typeof hub.subscribe !== 'function') return;
+    const stop = hub.subscribe(snap => { state.completion.lms = snap; sendState(); });
+    addEventListener('pagehide', () => { try { stop(); } catch (e) {} });
+  }
+
   let data = null;                      // data.js, as published
   let notes = null;                     // each slide's notes, from frame.js (core.slideNotes)
   let menuNumbers = null;               // each slide's number in the course menu, from frame.js (core.menuNumbers)
@@ -305,7 +323,9 @@
   const VERSIONS_KEY = 'storylineReviewTools.versions', KEEP_VERSIONS = 30, MAX_STORED = 3e6;
   // Only on Articulate Review: elsewhere (a site added in Options) there's no folder per version, so versions aren't
   // kept or compared, and the side panel doesn't show the section (state.versions stays null)
-  const thisFolder = location.host === 'articulateusercontent.com' ? (/\/review\/items\/([^/]+)\//.exec(location.pathname) || [])[1] || '' : '';
+  // A course opened from a .zip (package/package.html) is served from /pkg/<package id>/, so each upload is a version
+  const thisFolder = location.host === 'articulateusercontent.com' ? (/\/review\/items\/([^/]+)\//.exec(location.pathname) || [])[1] || ''
+    : fromPackage ? (/^\/pkg\/([^/]+)\//.exec(location.pathname) || [])[1] || '' : '';
   let snapshot = null, compareWith = null;
   function storedVersions() {
     try { const v = JSON.parse(localStorage.getItem(VERSIONS_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
@@ -492,7 +512,11 @@
     get() { return wrapped; },
     set(fn) {
       if (typeof fn !== 'function') { wrapped = fn; return; }
-      if (!state.player) watchCompletion();
+      if (!state.player) {
+        // (a summary has no player to watch; a played package also reports to the test LMS)
+        if (summary()) state.summary = true;
+        else { watchCompletion(); watchLms(); }
+      }
       state.player = true;
       wrapped = function (kind, json) {
         let out = json;

@@ -13,8 +13,10 @@
     <span class="text-size" role="group" aria-label="Text size"><button id="btnSmaller" class="small" title="Smaller text" aria-label="Smaller text">A−</button><button id="btnBigger" class="small" title="Larger text" aria-label="Larger text">A+</button></span>
     <label class="dev-toggle" title="Show how the course works: what each option changes, why Next and Prev are locked, and how the course completes"><input type="checkbox" id="devMode"> Developer mode</label>
     <span class="grow"></span>
+    <button id="btnOpenZip" class="small" title="Open a published course from its .zip (a SCORM package or Storyline’s web output), in a new tab">Open .zip</button>
     <button id="btnReload" class="small" title="Reload the course in this tab" hidden>Reload course</button>
   </div>
+  <div class="generic-note" id="genericNote" hidden>This isn’t a Storyline course, so the Storyline options, slide text, version changes and quiz answers aren’t available. Completion shows what it reports to the test LMS.</div>
 </header>
 
 <section id="slSec">
@@ -70,16 +72,26 @@
 <section id="compSec" hidden>
   <h2><button class="sec-toggle" aria-expanded="true"><span class="chev"></span>Completion</button></h2>
   <div class="comp-now" id="compNow"></div>
-  <ol class="comp-history dev-only" id="compHistory"></ol>
-  <details class="lms-details dev-only" id="compLms" hidden>
+  <ol class="comp-history dev-only sl-only" id="compHistory"></ol>
+  <div class="lms-live" id="compLmsLive" hidden>
+    <div class="sl-head" id="lmsHead">Test LMS received</div>
+    <div class="comp-calls" id="lmsValues"></div>
+    <ol class="comp-history dev-only" id="lmsHistory"></ol>
+    <div class="lms-note dev-only" id="lmsNote"></div>
+  </div>
+  <div class="generic-only">
+    <div class="sl-head">Package</div>
+    <div class="comp-calls" id="pkgInfo"></div>
+  </div>
+  <details class="lms-details dev-only sl-only" id="compLms" hidden>
     <summary>LMS details</summary>
     <div class="comp-calls" id="compCalls"></div>
   </details>
-  <div class="sl-head dev-only">How this course completes</div>
-  <div id="compHow" class="dev-only"></div>
-  <div class="sl-head">Estimated seat time</div>
-  <div id="compSeat"></div>
-  <details class="lms-details dev-only" id="compSeatHow">
+  <div class="sl-head dev-only sl-only">How this course completes</div>
+  <div id="compHow" class="dev-only sl-only"></div>
+  <div class="sl-head sl-only">Estimated seat time</div>
+  <div id="compSeat" class="sl-only"></div>
+  <details class="lms-details dev-only sl-only" id="compSeatHow">
     <summary>How it’s worked out</summary>
     <ul id="compSeatList"></ul>
   </details>

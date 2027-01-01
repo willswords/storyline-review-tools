@@ -18,15 +18,25 @@ async function findTab() {
   const [t] = await chrome.tabs.query({ active: true, currentWindow: true });
   tabId = t ? t.id : null;
 }
-// Ask the frames in the tab; only a frame running a Storyline course answers
+// A message to the course in the tab: to its content scripts (a course on Review or an added site), and to the
+// extension's own pages with the tab's id (a course opened from a .zip runs inside the extension, where content-script
+// messages don't reach). Resolves to the first answer.
+async function send(msg) {
+  if (tabId == null) return null;
+  const answers = await Promise.all([
+    chrome.tabs.sendMessage(tabId, msg).catch(() => null),
+    chrome.runtime.sendMessage(Object.assign({ tabId }, msg)).catch(() => null)
+  ]);
+  return answers.find(Boolean) || null;
+}
+// Ask the frames in the tab; only a frame running a Storyline course (or the page of a course opened from a .zip) answers
 async function askState() {
   if (tabId == null) return render(null);
-  let r = null;
-  try { r = await chrome.tabs.sendMessage(tabId, { type: 'get-state' }); } catch (e) {}
+  const r = await send({ type: 'get-state' });
   render(r && r.state);
 }
 chrome.runtime.onMessage.addListener((msg, sender) => {
-  if (msg && msg.type === 'state' && sender.tab && sender.tab.id === tabId) render(msg.state);
+  if (msg && msg.type === 'state' && ((sender.tab && sender.tab.id === tabId) || (msg.tabId != null && msg.tabId === tabId))) render(msg.state);
 });
 chrome.tabs.onActivated.addListener(async () => { await findTab(); render(null); askState(); });
 chrome.tabs.onUpdated.addListener((id, info) => { if (id === tabId && info.status === 'complete') askState(); });
@@ -63,7 +73,9 @@ function renderAllNav() {
   all.checked = !!ids.length && on === ids.length;
   all.indeterminate = on > 0 && on < ids.length;
 }
-$('btnReload').addEventListener('click', () => { chrome.tabs.sendMessage(tabId, { type: 'reload' }).catch(() => {}); });
+$('btnReload').addEventListener('click', () => { send({ type: 'reload' }); });
+// Open a course from a .zip: the package page, in a new tab (the panel follows it)
+$('btnOpenZip').addEventListener('click', () => { chrome.tabs.create({ url: chrome.runtime.getURL('package/package.html') }); });
 
 // ── Collapsible sections (remembered in this browser) ──
 // A section marked data-start-collapsed starts closed until it's first opened, so a new user isn't shown everything at
@@ -137,14 +149,21 @@ function render(st) {
   state = st && st.player ? st : null;
   st = state;
   for (const [id, key] of Object.entries(KEYS)) $(id).checked = !!settings[key];
+  // A SCORM course opened from a .zip that isn't Storyline: only what it reports to the test LMS (see renderGeneric)
+  const generic = !!st && st.storyline === false;
+  document.body.classList.toggle('generic', generic);
+  $('genericNote').hidden = !generic;
   // A setting the course hasn't been reloaded with yet
-  const pending = st && Object.keys(KEYS).some(id => !!settings[KEYS[id]] !== !!st.settings[KEYS[id]]);
+  const pending = st && !generic && Object.keys(KEYS).some(id => !!settings[KEYS[id]] !== !!st.settings[KEYS[id]]);
   const course = $('course');
   course.classList.toggle('warn', !st);
   course.innerHTML = !st
-    ? 'No Storyline course found in this tab. Open a course on Articulate Review (360.articulate.com/review/…); the settings can be changed first.'
-    : (st.title ? '<b>' + esc(st.title) + '</b>' : 'Storyline course') + (pending ? ' · reloading with the new settings…' : '');
-  $('btnReload').hidden = !st;
+    ? 'No Storyline course found in this tab. Open a course on Articulate Review (360.articulate.com/review/…), or a published course’s .zip with <b>Open .zip</b>; the settings can be changed first.'
+    : (st.title ? '<b>' + esc(st.title) + '</b>' : 'Storyline course') +
+      (st.summary ? ' · summary of the uploaded .zip; press <b>Play course</b> on the page to play it' : generic ? ' · SCORM course from a .zip' : st.package ? ' · from a .zip' : '') +
+      (pending ? ' · reloading with the new settings…' : '');
+  $('btnReload').hidden = !st || (generic && !st.playing);
+  if (generic) return renderGeneric(st);
   const used = key => st && st.settings[key];   // the course was loaded with this setting on
 
   // Menu: frame.js menuOptions.flow
@@ -231,7 +250,7 @@ function renderNavPad(cur) {
   $('navKey').innerHTML = names.length ? '<b>Orange</b>: ' + names.join(' and ') + (names.length > 1 ? ' are' : ' is') + ' hidden on this slide in the course.' : '';
 }
 for (const [id, dir] of [['btnNavPrev', 'prev'], ['btnNavNext', 'next']]) {
-  $(id).addEventListener('click', () => { chrome.tabs.sendMessage(tabId, { type: 'nav', dir }).catch(() => {}); });
+  $(id).addEventListener('click', () => { send({ type: 'nav', dir }); });
 }
 
 // Copy text: all the slide's text in a box, to select part of and paste into a Review comment. The box keeps what's
@@ -312,7 +331,7 @@ const publishedOn = iso => {
   return isNaN(d) ? 'an earlier version' : 'Published ' + d.toLocaleDateString(undefined, { month: 'numeric', day: 'numeric', year: 'numeric' }) +
     ' at ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 };
-$('versPick').addEventListener('change', e => { chrome.tabs.sendMessage(tabId, { type: 'compare', folder: e.target.value }).catch(() => {}); });
+$('versPick').addEventListener('change', e => { send({ type: 'compare', folder: e.target.value }); });
 const quoted = s => '“' + esc(s.length > 400 ? s.slice(0, 399) + '…' : s) + '”';
 // Old text, then the new text on its own line after the arrow, so the two line up for reading. Word by word
 // (core.wordChanges): in the old text the removed words are bold; in the new text the added words are bold and
@@ -335,9 +354,12 @@ function wasNow(was, now) {
   });
   return '<span class="was">“' + old + '”</span> →<br><span class="now">“' + neu + '”</span>';
 }
+const VERS_NONE_REVIEW = $('versNone').innerHTML;
 function renderVersions(v) {
   $('versSec').hidden = !v;
   if (!v) return;
+  // (a course from a .zip: each upload is a version)
+  $('versNone').innerHTML = state && state.package ? 'No earlier build of this course has been uploaded in this browser yet. To compare, open the .zip of another build with <b>Open .zip</b>.' : VERS_NONE_REVIEW;
   const has = v.others.length > 0;
   $('versNone').hidden = has;
   $('versSome').hidden = !has;
@@ -398,7 +420,7 @@ $('versList').addEventListener('click', e => {
   const a = e.target.closest('a.go');
   if (!a) return;
   e.preventDefault();
-  chrome.tabs.sendMessage(tabId, { type: 'goto', slide: a.dataset.slide }).catch(() => {});
+  send({ type: 'goto', slide: a.dataset.slide });
 });
 
 // Estimated seat time (core.seatTime): rounded to the minute, as a catalogue would list it
@@ -432,7 +454,9 @@ function renderCompletion(c) {
   const last = [...c.history].reverse().find(h => h.kind === 'status' || h.kind === 'reset');
   const done = c.status && c.status !== 'incomplete';
   const cls = !done ? '' : c.status === 'fail' ? 'fail' : 'ok';
-  $('compNow').innerHTML = '<span class="badge ' + cls + '">' + (done ? (c.status === 'fail' ? '✕ ' : '✓ ') + esc(words[c.status]) : c.status ? 'Incomplete' : 'Not reported yet') + '</span>' +
+  renderLms(c.lms);
+  if (state && state.summary) $('compNow').innerHTML = '<span class="badge">Not playing</span><span class="when">This is a summary of the uploaded course. Press <b>Play course</b> on the page to play it and follow its status.</span>';
+  else $('compNow').innerHTML = '<span class="badge ' + cls + '">' + (done ? (c.status === 'fail' ? '✕ ' : '✓ ') + esc(words[c.status]) : c.status ? 'Incomplete' : 'Not reported yet') + '</span>' +
     '<span class="when">' + (c.watching === false ? 'Can’t follow this course’s status: its Storyline player isn’t one this extension knows.'
       : done && last ? 'From the ' + esc(last.reason || 'course') + (onSlide(last.slide) ? ', on ' + onSlide(last.slide) : '') + ', ' + mmss(last.at) + ' into the session.'
       : c.status === 'incomplete' && last ? 'Set back to incomplete on ' + (onSlide(last.slide) || 'a slide') + ', ' + mmss(last.at) + ' into the session (such as when a quiz is retried).'
@@ -463,6 +487,38 @@ function renderCompletion(c) {
       '. These words come from the course’s Reporting setting; check it’s the same under Publish › LMS › Reporting and Tracking.</div>' : '') +
     (info.checked ? '' : '<div class="rep">Still reading some slides…</div>') +
     info.problems.map(p => '<div class="problem">⚠ ' + esc(p) + '</div>').join('');
+}
+
+// ── A course opened from a .zip: what it reported to the test LMS on the package page (package/lms.js) ──
+const LMS_WORDS = { passed: 'Passed', failed: 'Failed', completed: 'Completed', incomplete: 'Incomplete', browsed: 'Browsed', 'not attempted': 'Not attempted', unknown: 'Unknown' };
+function renderLms(lms) {
+  $('compLmsLive').hidden = !lms;
+  if (!lms) return;
+  $('lmsHead').textContent = 'Test LMS received' + (lms.version ? ' (SCORM ' + lms.version + ')' : '');
+  const vals = Object.entries(lms.values || {});
+  $('lmsValues').innerHTML = !lms.version ? '<span class="lms-wait">The course hasn’t connected to the test LMS yet.</span>'
+    : vals.map(([k, v]) => '<span><code>' + esc(k) + '</code></span><span><code>' + esc(JSON.stringify(v)) + '</code></span>').join('') +
+      (lms.suspendData ? '<span><code>cmi.suspend_data</code></span><span>' + lms.suspendData + ' characters</span>' : '');
+  $('lmsHistory').innerHTML = (lms.history || []).map(h => '<li><span class="t">' + mmss(h.at) + '</span>' +
+    (h.value === '' ? esc(h.element) : '<code>' + esc(h.element) + '</code> = ' + esc(JSON.stringify(h.value))) + '</li>').join('');
+  $('lmsNote').textContent = lms.version ? (lms.terminated ? 'The course has ended its session with the LMS. ' : '') + lms.calls + ' call(s), ' + lms.commits + ' commit(s). Nothing is sent anywhere.' : '';
+}
+// A SCORM course that isn't Storyline: the Storyline sections are hidden (CSS, body.generic), and Completion shows its
+// status as the test LMS has it, with the package's own details
+function renderGeneric(st) {
+  for (const id of ['slideSec', 'versSec', 'quizSec']) $(id).hidden = true;
+  $('navPad').hidden = true;
+  $('compSec').hidden = false;
+  const lms = st.completion && st.completion.lms;
+  const s = lms && lms.version ? lms.status : null;
+  const cls = s === 'passed' || s === 'completed' ? 'ok' : s === 'failed' ? 'fail' : '';
+  $('compNow').innerHTML = '<span class="badge ' + cls + '">' + (cls ? (s === 'failed' ? '✕ ' : '✓ ') : '') + esc(s ? LMS_WORDS[s] || s : 'Not reported yet') + '</span>' +
+    '<span class="when">' + (!st.playing ? 'Press <b>Play course</b> on the page to play it with the test LMS.' : !s ? 'Waiting for the course to connect to the test LMS…' : 'As the course reports it to the test LMS.') + '</span>';
+  renderLms(lms);
+  const p = st.package || {};
+  $('pkgInfo').innerHTML = '<span>Package</span><span>' + esc(p.scormVersion ? 'SCORM ' + p.scormVersion : 'SCORM') + '</span>' +
+    '<span>Launches</span><span><code>' + esc(p.launch || '') + '</code></span>' +
+    '<span>Mastery score</span><span>' + esc(p.masteryScore != null ? p.masteryScore + '%' : 'None in imsmanifest.xml') + '</span>';
 }
 
 // The answer key, as the course scores it

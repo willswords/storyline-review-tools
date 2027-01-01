@@ -73,13 +73,14 @@
 
     <section aria-labelledby="data-accessed">
       <h2 id="data-accessed">Data accessed</h2>
-      <p>The extension accesses information from Articulate Storyline courses opened by the user in Articulate Review, and on other sites the user turns on or adds in the extension's options (such as reviewmyelearning.com, or a learning management system) and allows in the browser. This may include course configuration, slide data, navigation settings, and quiz/question information. This information is used only to provide the extension's course-review and testing features.</p>
+      <p>The extension accesses information from Articulate Storyline courses opened by the user in Articulate Review, and on other sites the user turns on or adds in the extension's options (such as reviewmyelearning.com, or a learning management system) and allows in the browser, and on courses the user opens from a .zip file on their own computer. This may include course configuration, slide data, navigation settings, and quiz/question information. This information is used only to provide the extension's course-review and testing features.</p>
     </section>
 
     <section aria-labelledby="local-storage">
       <h2 id="local-storage">Local storage</h2>
       <p>The extension uses browser storage to remember the user's selected extension options and preferences, including the list of sites the user has added.</p>
       <p>To show what changed between versions of a course, the extension also keeps a copy of the text of each course version the user opens in Articulate Review (slide titles, slide text, closed captions and slide notes), in the browser's storage for Articulate Review's course pages. It keeps the most recent 30 versions. This copy stays in the user's browser and is not sent anywhere.</p>
+      <p>When the user opens a course from a .zip file, the extension unzips it into the browser's storage for the extension, so the course can play there, and keeps the last 5 such files (with the same copy of each version's text, to compare them). While such a course plays, what it reports to its learning management system (such as its completion status and score) goes to a test stand-in inside the extension and is shown to the user. The files, the copies and the reported values stay in the user's browser and are not sent anywhere.</p>
     </section>
 
     <section aria-labelledby="data-transmission">
@@ -94,7 +95,7 @@
 
     <section aria-labelledby="data-retention">
       <h2 id="data-retention">Data retention</h2>
-      <p>The extension does not maintain a remote database or server for storing user or course information. Extension preferences may remain in the browser's extension storage until they are changed, cleared, or the extension is removed. The copies of course text are replaced as newer versions are opened (the most recent 30 are kept), and are removed when the user clears the browser's site data for articulateusercontent.com.</p>
+      <p>The extension does not maintain a remote database or server for storing user or course information. Extension preferences may remain in the browser's extension storage until they are changed, cleared, or the extension is removed. The copies of course text are replaced as newer versions are opened (the most recent 30 are kept), and are removed when the user clears the browser's site data for articulateusercontent.com. Courses opened from a .zip are removed when newer ones replace them (the last 5 are kept), when the user removes them on the extension's page for .zip files, or when the extension is removed.</p>
     </section>
 
     <section aria-labelledby="changes">

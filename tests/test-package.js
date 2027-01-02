@@ -82,6 +82,14 @@ const EXT = path.join(__dirname, '..');
     check('… and what it set', /cmi\.core\.lesson_status.*"completed"/.test(await P(`document.getElementById('lmsValues').innerText.replace(/\\n/g, ' ')`)) && /"90"/.test(await P(`document.getElementById('lmsValues').innerText`)));
     check('its eval is blocked, and the page says so', !!(await wait(() => G(`!document.getElementById('blocked').hidden && /eval/.test(document.getElementById('blocked').textContent)`))));
     check('a message over the course when it completes', !!(await wait(() => G(`/Marked complete/.test(document.getElementById('toast').textContent)`))));   // (it hides after 8 seconds)
+    await frameEval(`(d) => { d.getElementById('nextLink').click(); return true; }`);
+    const blockedText = await wait(() => G(`(() => { const t = document.getElementById('blocked').textContent; return /javascript: link/.test(t) && t; })()`), 5000) || await G(`document.getElementById('blocked').textContent`);
+    check('What was blocked: the handler added at run time, with its element, text and code', /event handler written into the page’s HTML.*\(onclick\)/.test(blockedText) && blockedText.includes('<button id="answer2" class="choice big">') && blockedText.includes('“Hard hat and gloves”') && blockedText.includes('onclick="pick(2)"') && /line \d+ of a script in content\/index\.html/.test(blockedText), blockedText);
+    check('… the javascript: link, from the click', blockedText.includes('<a id="nextLink">') && blockedText.includes('href="javascript:next()"'));
+    check('… and the eval', /Code run from text \(eval/.test(blockedText));
+    await G(`(document.querySelector('#blocked details').open = true, 1)`);
+    saveScreenshot('package-blocked.png', (await cdp.send('Page.captureScreenshot', {}, page)).result.data);
+    await G(`(document.querySelector('#blocked details').open = false, 1)`);
     await frameEval(`(d) => { d.getElementById('pass').click(); return true; }`);
     check('its onclick runs (a listener now): Passed', !!(await wait(() => P(`/Passed/.test(document.getElementById('compNow').textContent)`))));
     saveScreenshot('package-scorm-panel.png', (await cdp.send('Page.captureScreenshot', {}, panel)).result.data);

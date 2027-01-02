@@ -75,6 +75,10 @@ function scormZip(title = 'Plain SCORM course') {
     api.LMSSetValue('cmi.core.lesson_status', 'completed');
     api.LMSCommit('');
     try { eval('1 + 1'); } catch (e) { document.body.setAttribute('data-eval', 'blocked'); }
+    // Handlers written into HTML while the course runs, which the upload can't turn into listeners
+    var quiz = document.createElement('div');
+    quiz.innerHTML = '<button id="answer2" class="choice big" onclick="pick(2)">Hard hat and gloves</button> <a id="nextLink" href="javascript:next()">Next</a>';
+    document.body.appendChild(quiz);
   }
 </script></head>
 <body onload="start()"><p id="out">not started</p><button id="pass" onclick="api.LMSSetValue('cmi.core.lesson_status', 'passed'); api.LMSCommit(''); return false;">Pass</button></body></html>`,

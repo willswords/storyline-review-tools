@@ -8,6 +8,9 @@
   - **Interactions** and **Objectives** as tables.
   - **Suspend data** in full, with its length against the SCORM limit.
 - **Copy** the open tab (as tab-separated text, for a spreadsheet), or download everything as **JSON**, or the log as **CSV**.
+- **What was blocked** now says what each blocked script was (an event handler added at run time, a `javascript:` link, `eval`), the element it was on (tag, id, classes and text), its code, and where it came from, so you can find it in the course.
+- Inspector tables wrap long IDs (like Storyline's `Scene2_QuestionDraw11_Slide1_MultiChoice_0_0`) at their underscores, and keep words whole.
+- The "Marked complete" message now also shows for a course that completes within moments of loading.
 
 ## 1.10.0
 

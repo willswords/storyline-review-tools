@@ -48,6 +48,8 @@ function scormZip(title = 'Plain SCORM course') {
     'content/index.html': `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>${title}</title>
 <script>
+  function pick(n) { document.body.setAttribute('data-picked', String(n)); }
+  function next() { document.body.setAttribute('data-next', 'ran'); }
   function findAPI(w) { for (var i = 0; w && i < 10; i++) { if (w.API) return w.API; if (w.parent === w) break; w = w.parent; } return null; }
   var api = null;
   function start() {
@@ -74,7 +76,13 @@ function scormZip(title = 'Plain SCORM course') {
     api.LMSSetValue('cmi.core.score.raw', '90');
     api.LMSSetValue('cmi.core.lesson_status', 'completed');
     api.LMSCommit('');
-    try { eval('1 + 1'); } catch (e) { document.body.setAttribute('data-eval', 'blocked'); }
+    // Code built from text: blocked inside the extension until it's fixed (package/fixes.js)
+    try { document.body.setAttribute('data-eval', String(eval('1 + 1'))); } catch (e) { document.body.setAttribute('data-eval', 'blocked'); }
+    try { var add = new Function('a', 'b', 'return a + b'); document.body.setAttribute('data-fn', String(add(2, 3))); } catch (e) { document.body.setAttribute('data-fn', 'blocked'); }
+    try { eval('function shout(s) { return s.toUpperCase(); }'); document.body.setAttribute('data-global', shout('ok')); } catch (e) { document.body.setAttribute('data-global', e.name); }
+    document.body.setAttribute('data-json', String(eval('({"ok": true})').ok));   // (JSON: read without a fix)
+    setTimeout("document.body.setAttribute('data-timer', 'ran')", 10);
+    (function () { var local = 21; try { document.body.setAttribute('data-local', String(eval('local * 2'))); } catch (e) { document.body.setAttribute('data-local', e.name); } })();
     // Handlers written into HTML while the course runs, which the upload can't turn into listeners
     var quiz = document.createElement('div');
     quiz.innerHTML = '<button id="answer2" class="choice big" onclick="pick(2)">Hard hat and gloves</button> <a id="nextLink" href="javascript:next()">Next</a>';

@@ -53,7 +53,7 @@ Either way, the page stands in for the LMS: a **test LMS** (SCORM 1.2 and 2004) 
 - **Objectives:** one row per `cmi.objectives` entry: its id, status, score and description.
 - **Suspend data:** the course's resume data in full, with its length against the SCORM limit (4,096 characters in SCORM 1.2, 64,000 in 2004) and a warning when it's over, as an LMS may cut it off. JSON is shown formatted. Storyline compresses its resume data, so it isn't readable text.
 
-**Copy** copies the open tab: tables as tab-separated text, which pastes into a spreadsheet, and the suspend data as it is. **JSON** downloads everything (the course's details, every value, the interactions, objectives, suspend data and the log), and **Log CSV** the log of calls, for a bug report or an LMS administrator. Restart clears it all.
+**Copy** copies the open tab: tables as tab-separated text, which pastes into a spreadsheet, and the suspend data as it is. **JSON** downloads everything (the course's details, every value, the interactions, objectives, suspend data and the log), and **CSV** the open tab's table (the log, the values, the interactions or the objectives), for a spreadsheet, a bug report or an LMS administrator. Restart clears it all.
 
 **Changes since an earlier version** treats each upload as a version: open the .zip of a new build of the same course and it's compared with the builds uploaded before (uploads aren't compared with versions opened on Review).
 
@@ -61,7 +61,10 @@ The page lists the **last 5 uploads** to open again or remove; older ones are re
 
 Limits:
 
-- Pages inside an extension can't run code from text (`eval`, `new Function`). Inline scripts and `on…=""` attributes in the course's pages are moved into files of their own as the .zip is opened, so they run, but a course that builds code from text at run time has that part blocked: the page says so above the course, with what was blocked. If that happens, check the course on Review or in your LMS too.
+- Pages inside an extension can't run code from text (`eval`, `new Function`). Inline scripts and `on…=""` attributes in the course's pages are moved into files of their own as the .zip is opened, so they run, but a course that builds code from text at run time has that part blocked: the page says so above the course, with what was blocked (its kind, its code, the element it was on, and where it came from).
+  - **Fix and restart** fixes most of it: the extension writes the code the course tried to run into a file in its copy of the course, as real functions, which Chrome allows, and plays the course again. That covers `eval`, `new Function`, `setTimeout` or `setInterval` with a string, event handlers and `<script>`s added while the course runs, and `javascript:` links. Your .zip isn't changed, and **Remove the fixes** (below the warning) takes them away.
+  - What it can't fix: code that uses the variables of the function that called `eval` (only `eval` itself can see them; the page says which failed, and why), code built differently each time it runs (it's fixed as it was seen), and a `javascript:` link before it's clicked (Chrome only says what it was when it's clicked). JSON read with `eval` works without a fix.
+  - Check the course on Review or in your LMS too.
 - xAPI and cmi5 packages play without a learning record store, so what they'd send isn't shown. Zips over 4 GB (zip64) and password-protected zips can't be opened.
 
 ### Review sites
@@ -262,7 +265,7 @@ The package page defines the SCORM APIs (`window.API` and `window.API_1484_11`) 
 | `src/bridge.js` | Connects the course frame to the extension: passes the settings in, reloads the course when they change, reports to the side panel. |
 | `src/background.js` | Opens the side panel from the toolbar button, shows **ON** on it, runs the course scripts on the sites added in Options, and serves the files of courses opened from a .zip. |
 | `src/unzip.js` | Reads a .zip, without a library. |
-| `package/` | Opening a course from a .zip: the page (`package.html`, `package.js`), storing the upload and rewriting its pages (`store.js`), the test LMS (`lms.js`) and its inspector (`inspector.js`), the summary of a Storyline course (`summary.js`), and the report of code the browser blocked (`frame-watch.js`). |
+| `package/` | Opening a course from a .zip: the page (`package.html`, `package.js`), storing the upload and rewriting its pages (`store.js`), the test LMS (`lms.js`) and its inspector (`inspector.js`), the summary of a Storyline course (`summary.js`), the report of code the browser blocked (`frame-watch.js`), and fixing it (`fixes.js`). |
 | `sidepanel/` | The side panel. |
 | `options/` | The Options page: the other sites the extension works on, and which side panel sections show. |
 | `icons/` | The toolbar icon. |

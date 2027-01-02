@@ -503,6 +503,7 @@ function renderLms(lms) {
     (h.value === '' ? esc(h.element) : '<code>' + esc(h.element) + '</code> = ' + esc(JSON.stringify(h.value))) + '</li>').join('');
   $('lmsNote').textContent = lms.version ? (lms.terminated ? 'The course has ended its session with the LMS. ' : '') + lms.calls + ' call(s), ' + lms.commits + ' commit(s). Nothing is sent anywhere.' : '';
 }
+$('btnInspector').addEventListener('click', () => { send({ type: 'open-inspector' }); });
 // A SCORM course that isn't Storyline: the Storyline sections are hidden (CSS, body.generic), and Completion shows its
 // status as the test LMS has it, with the package's own details
 function renderGeneric(st) {

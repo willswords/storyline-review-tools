@@ -150,7 +150,10 @@ function sendState() {
   chrome.runtime.sendMessage({ type: 'state', state: genericState(), tabId: myTab }).catch(() => {});   // (fails harmlessly when the panel is closed)
 }
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (!entry || entry.storyline || !msg || msg.tabId == null || msg.tabId !== myTab) return;
+  if (!entry || !msg || msg.tabId == null || msg.tabId !== myTab) return;
+  // From the side panel's "Open LMS inspector", for any course (inspector.js)
+  if (msg.type === 'open-inspector') { sendResponse({ ok: true }); window.__storylineReviewInspector.open(); return; }
+  if (entry.storyline) return;
   if (msg.type === 'get-state') sendResponse({ state: genericState() });
   else if (msg.type === 'reload') { sendResponse({ ok: true }); if (view === 'play') setView('play'); }
 });

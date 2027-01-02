@@ -165,3 +165,4 @@ section[data-off]{display:none !important}
 .generic-note{margin-top:8px;padding:6px 8px;border-radius:6px;background:var(--warn-bg);color:var(--warn);font-size:12px}
 body:not(.generic) .generic-only{display:none !important}
 body.generic .sl-only,body.generic #slSec{display:none !important}
+.lms-open{margin:8px 0 0 14px}

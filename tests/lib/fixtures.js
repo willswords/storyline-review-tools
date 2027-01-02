@@ -54,7 +54,22 @@ function scormZip(title = 'Plain SCORM course') {
     api = findAPI(window);
     document.getElementById('out').textContent = api ? 'connected' : 'no LMS';
     if (!api) return;
+    api.LMSGetValue('cmi.core.lesson_status');   // (before LMSInitialize: error 301, for the LMS inspector's log)
     api.LMSInitialize('');
+    api.LMSSetValue('cmi.interactions.0.id', 'Q1_hard_hat');
+    api.LMSSetValue('cmi.interactions.0.type', 'choice');
+    api.LMSSetValue('cmi.interactions.0.student_response', 'a');
+    api.LMSSetValue('cmi.interactions.0.correct_responses.0.pattern', 'a');
+    api.LMSSetValue('cmi.interactions.0.result', 'correct');
+    api.LMSSetValue('cmi.interactions.1.id', 'Q2_gloves');
+    api.LMSSetValue('cmi.interactions.1.type', 'true-false');
+    api.LMSSetValue('cmi.interactions.1.student_response', 'f');
+    api.LMSSetValue('cmi.interactions.1.correct_responses.0.pattern', 't');
+    api.LMSSetValue('cmi.interactions.1.result', 'wrong');
+    api.LMSSetValue('cmi.objectives.0.id', 'safety');
+    api.LMSSetValue('cmi.objectives.0.status', 'passed');
+    api.LMSSetValue('cmi.objectives.0.score.raw', '90');
+    api.LMSSetValue('cmi.suspend_data', '{"slide":2,"answers":["a","f"]}');
     api.LMSSetValue('cmi.core.lesson_status', 'incomplete');
     api.LMSSetValue('cmi.core.score.raw', '90');
     api.LMSSetValue('cmi.core.lesson_status', 'completed');
@@ -95,6 +110,12 @@ function storylineZip(version = 1) {
     api.SetValue('cmi.completion_status', 'completed');
     api.SetValue('cmi.success_status', 'passed');
     api.SetValue('cmi.score.scaled', '1');
+    api.SetValue('cmi.interactions.0.id', 'Q1');
+    api.SetValue('cmi.interactions.0.type', 'choice');
+    api.SetValue('cmi.interactions.0.learner_response', 'hard_hat');
+    api.SetValue('cmi.interactions.0.result', 'correct');
+    api.SetValue('cmi.interactions.0.description', 'What do you wear on site?');
+    api.SetValue('cmi.suspend_data', new Array(5001).join('x'));
     api.Commit('');
   }, 500);`;
   const page = title => `<!DOCTYPE html>

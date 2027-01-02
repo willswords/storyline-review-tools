@@ -45,6 +45,9 @@ const EXT = path.join(__dirname, '..');
     await P(`chrome.storage.local.set({ devMode: true }).then(() => 1)`);
 
     // Choose a file in the page's file box, as a person would
+    // A screenshot of a tab, brought to the front first: Chrome doesn't draw a tab in the background, and waits minutes
+    // for the frame a screenshot needs
+    const capture = async target => { await cdp.send('Page.bringToFront', {}, target); return (await cdp.send('Page.captureScreenshot', {}, target)).result.data; };
     async function upload(f) {
       page = await attach(pageTarget);
       await cdp.send('DOM.enable', {}, page);
@@ -88,12 +91,12 @@ const EXT = path.join(__dirname, '..');
     check('… the javascript: link, from the click', blockedText.includes('<a id="nextLink">') && blockedText.includes('href="javascript:next()"'));
     check('… and the eval', /Code run from text \(eval/.test(blockedText));
     await G(`(document.querySelector('#blocked details').open = true, 1)`);
-    saveScreenshot('package-blocked.png', (await cdp.send('Page.captureScreenshot', {}, page)).result.data);
+    saveScreenshot('package-blocked.png', await capture(page));
     await G(`(document.querySelector('#blocked details').open = false, 1)`);
     await frameEval(`(d) => { d.getElementById('pass').click(); return true; }`);
     check('its onclick runs (a listener now): Passed', !!(await wait(() => P(`/Passed/.test(document.getElementById('compNow').textContent)`))));
-    saveScreenshot('package-scorm-panel.png', (await cdp.send('Page.captureScreenshot', {}, panel)).result.data);
-    saveScreenshot('package-scorm.png', (await cdp.send('Page.captureScreenshot', {}, page)).result.data);
+    saveScreenshot('package-scorm-panel.png', await capture(panel));
+    saveScreenshot('package-scorm.png', await capture(page));
 
     // ── The LMS inspector ──
     await G(`document.getElementById('btnInspector').click()`);
@@ -112,13 +115,13 @@ const EXT = path.join(__dirname, '..');
     check('Interactions: both, one right and one wrong', await I(`($) => $('inspCountInt').textContent === '2' && $('inspBody').querySelectorAll('tbody tr.ok').length === 1 && $('inspBody').querySelectorAll('tbody tr.err').length === 1 && $('inspBody').textContent.includes('Scene2_QuestionDraw11_Slide2_TrueFalse_0_1')`));
     // Storyline's long IDs and responses wrap at their underscores, not a letter at a time
     check('Interactions: long IDs wrap at underscores, and words stay whole', await I(`($) => { const rows = [...$('inspBody').querySelectorAll('tbody tr')]; const lines = td => { const r = document.createRange(); r.selectNodeContents(td); return Math.round(r.getBoundingClientRect().height / parseFloat(getComputedStyle(td).lineHeight)); }; return rows.every(r => r.getBoundingClientRect().height < 140) && lines(rows[0].children[2]) === 1 && lines(rows[1].children[5]) === 1 && lines(rows[0].children[1]) <= 4; }`), await I(`($) => [...$('inspBody').querySelectorAll('tbody tr')].map(r => Math.round(r.getBoundingClientRect().height) + 'px: ' + [...r.children].map(td => { const g = document.createRange(); g.selectNodeContents(td); return Math.round(g.getBoundingClientRect().height); }).join('/')).join(', ')`));
-    saveScreenshot('inspector-interactions.png', (await cdp.send('Page.captureScreenshot', {}, page)).result.data);
+    saveScreenshot('inspector-interactions.png', await capture(page));
     check('Copy: the open tab as tab-separated text', /^#\tID\tType/.test(await G(`window.__storylineReviewInspector.copyText()`)));
     await I(`($, tab) => { tab('obj'); return 1; }`);
     check('Objectives: status and score', await I(`($) => /safety/.test($('inspBody').textContent) && /passed/.test($('inspBody').textContent) && /90/.test($('inspBody').textContent)`));
     await I(`($, tab) => { tab('suspend'); return 1; }`);
     check('Suspend data: its length against the 1.2 limit, formatted as JSON', await I(`($) => /31 characters, of the 4,096/.test($('inspBody').textContent) && /"slide": 2/.test($('inspBody').querySelector('textarea').value)`), await I(`($) => $('inspBody').textContent.slice(0, 120)`));
-    saveScreenshot('inspector-suspend.png', (await cdp.send('Page.captureScreenshot', {}, page)).result.data);
+    saveScreenshot('inspector-suspend.png', await capture(page));
     const exported = JSON.parse(await G(`window.__storylineReviewInspector.exportJson()`));
     check('JSON export: the log (with error names) and the interactions', exported.log.length >= 20 && exported.interactions.length === 2 && exported.log[0].errorName === 'Not initialized' && exported.scormVersion === '1.2', exported.log.length);
     const csvText = await G(`window.__storylineReviewInspector.csv('log')`);
@@ -136,14 +139,37 @@ const EXT = path.join(__dirname, '..');
     check('CSV on the Data tab: every value', /^Element,Value,Source[\s\S]*cmi\.core\.lesson_status,/.test(await G(`window.__storylineReviewInspector.csv()`)));
     await I(`($, tab) => { tab('log'); return 1; }`);
     await sleep(300);
-    saveScreenshot('inspector-log.png', (await cdp.send('Page.captureScreenshot', {}, page)).result.data);
+    saveScreenshot('inspector-log.png', await capture(page));
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 800, height: 900, deviceScaleFactor: 1, mobile: false }, page);
     await sleep(300);
-    saveScreenshot('inspector-narrow.png', (await cdp.send('Page.captureScreenshot', {}, page)).result.data);
+    saveScreenshot('inspector-narrow.png', await capture(page));
     await cdp.send('Emulation.clearDeviceMetricsOverride', {}, page);
     const before = await G(`window.__storylineReviewLms.details().logCount`);
     await G(`document.getElementById('btnRestart').click()`);
     check('Restart clears the log (the course starts again)', !!(await wait(() => G(`(d => d.logCount > 5 && d.logCount < ${before} && !d.log.some(e => e.element === 'cmi.core.lesson_status' && e.value === 'passed'))(window.__storylineReviewLms.details())`))));
+
+    // ── Fixing the code it builds from text ──
+    const data = () => frameEval(`(d) => Object.assign({}, d.body.dataset)`);
+    await frameEval(`(d) => { d.getElementById('nextLink').click(); return true; }`);   // (a link is only reported when it's clicked)
+    const before0 = await wait(async () => { const b = await data(); return b.local && b; });
+    check('before fixing: eval, new Function and a declared function are refused, JSON is read', before0 && before0.eval === 'blocked' && before0.fn === 'blocked' && before0.global === 'EvalError' && before0.json === 'true' && !before0.timer, JSON.stringify(before0));
+    const fixBtn = await wait(() => G(`(b => b && /^Fix 7 and restart$/.test(b.textContent) && b.textContent)(document.getElementById('btnFix'))`));
+    check('… the page offers to fix all 7', !!fixBtn, await G(`document.getElementById('blocked').textContent`));
+    check('… and lists each one’s code, as “Can be fixed”', await G(`(t => t.includes('local * 2') && t.includes('return a + b') && /setTimeout with a string/.test(t) && (t.match(/Can be fixed/g) || []).length === 7)(document.getElementById('blocked').textContent)`), await G(`document.getElementById('blocked').textContent`));
+    await G(`(document.querySelector('#blocked details').open = true, 1)`);
+    saveScreenshot('package-fix.png', await capture(page));
+    await G(`document.getElementById('btnFix').click()`);
+    const fixed = await wait(async () => { const b = await data(); return b.eval === '2' && b.timer === 'ran' && b.local && b; });
+    check('Fix and restart: eval, new Function, a declared function and a timer now run', fixed && fixed.fn === '5' && fixed.global === 'OK' && fixed.json === 'true', JSON.stringify(fixed || await data()));
+    check('… the fix is written into the copy of the course', /__storylineReviewFixes/.test(await frameEval(`(d, w) => Object.keys(w.__storylineReviewFixes).join(' ') && [...d.scripts].map(s => s.src).join(' ') + ' __storylineReviewFixes'`)) && /__srt_fixes\.js/.test(await frameEval(`(d) => [...d.scripts].map(s => s.src).join(' ')`)));
+    await frameEval(`(d) => { d.getElementById('answer2').click(); d.getElementById('nextLink').click(); return true; }`);
+    check('… the handler added while it runs, and the javascript: link, work', !!(await wait(async () => { const b = await data(); return b.picked === '2' && b.next === 'ran'; })), JSON.stringify(await data()));
+    check('… code using the variables around its eval fails when it runs, and the page says why', !!(await wait(() => G(`/Fixed, but it failed when it ran: ReferenceError: local is not defined/.test(document.getElementById('blocked').textContent)`))) && (await data()).local === 'ReferenceError', await G(`document.getElementById('blocked').textContent`));
+    check('… nothing else to fix, and a note says the fixes are in place', await G(`!document.getElementById('btnFix') && !document.getElementById('fixesNote').hidden && /7 pieces of code/.test(document.getElementById('fixesNote').textContent)`), await G(`document.getElementById('fixesNote').textContent`));
+    await G(`(document.querySelector('#blocked details') && (document.querySelector('#blocked details').open = true), 1)`);
+    saveScreenshot('package-fixed.png', await capture(page));
+    await G(`document.getElementById('btnUnfix').click()`);
+    check('Remove the fixes: refused again', !!(await wait(async () => { const b = await data(); return b.eval === 'blocked' && b.local; })) && await G(`document.getElementById('fixesNote').hidden`) && !!(await wait(() => G(`!!document.getElementById('btnFix')`))));
 
     // ── A Storyline course: summary, compare, play ──
     const v1 = await upload(zips.v1);
@@ -154,8 +180,8 @@ const EXT = path.join(__dirname, '..');
     check('the panel shows the summary', !!(await wait(() => P(`/summary of the uploaded/.test(document.getElementById('course').textContent) && /Not playing/.test(document.getElementById('compNow').textContent)`))));
     check('… how it completes and its seat time', /View all 2 slides/.test(await P(`document.getElementById('compHow').textContent`)) && /About/.test(await P(`document.getElementById('compSeat').textContent`)));
     check('… Changes since an earlier version: none yet', !!(await wait(() => P(`!document.getElementById('versSec').hidden && !document.getElementById('versNone').hidden`))));
-    saveScreenshot('package-summary.png', (await cdp.send('Page.captureScreenshot', {}, page)).result.data);
-    saveScreenshot('package-summary-panel.png', (await cdp.send('Page.captureScreenshot', {}, panel)).result.data);
+    saveScreenshot('package-summary.png', await capture(page));
+    saveScreenshot('package-summary-panel.png', await capture(panel));
 
     const v2 = await upload(zips.v2);
     check('a second build opens', v2.startsWith('id:') && v2 !== v1, v2);
@@ -163,7 +189,7 @@ const EXT = path.join(__dirname, '..');
     check('… and is compared with the first: slide 2 changed', !!compared && /Safety first/.test(compared) && /gloves/.test(compared), compared);
     await P(`document.querySelector('#versSec .sec-toggle').click()`);
     await sleep(300);
-    saveScreenshot('package-compare-panel.png', (await cdp.send('Page.captureScreenshot', {}, panel)).result.data);
+    saveScreenshot('package-compare-panel.png', await capture(panel));
 
     await G(`document.getElementById('btnPlay').click()`);
     check('played: the course’s page gets the extension’s scripts and its player loads the data', !!(await wait(() => frameEval(`(d, w) => !!w.__storylineReviewCore && (w.__fixtureLoaded || []).includes('data')`))));
@@ -182,7 +208,7 @@ const EXT = path.join(__dirname, '..');
     check('… SCORM 2004: the suspend data against its limit; Storyline’s isn’t readable text', !!(await wait(() => G(`/5,000 characters, of the 64,000/.test(document.getElementById('inspBody').textContent) && /Storyline compresses/.test(document.getElementById('inspBody').textContent)`))));
     await G(`document.querySelector('#inspector [data-tab="int"]').click()`);
     check('… its 2004 interaction, with its description', await G(`document.getElementById('inspCountInt').textContent === '1' && /What do you wear on site\?/.test(document.getElementById('inspBody').textContent)`));
-    saveScreenshot('package-storyline.png', (await cdp.send('Page.captureScreenshot', {}, page)).result.data);
+    saveScreenshot('package-storyline.png', await capture(page));
 
     // ── Recent uploads ──
     const again = await upload(zips.v1);
@@ -195,7 +221,7 @@ const EXT = path.join(__dirname, '..');
     check('… and the oldest one’s files are gone', (await G(`caches.open('srt-packages').then(c => c.keys()).then(k => k.filter(r => r.url.includes('/${plain.slice(3)}/')).length)`)) === 0);
     const refused = await upload(zips.notCourse);
     check('a zip that isn’t a course is refused', /^error:.*isn’t a SCORM package/.test(refused), refused);
-    saveScreenshot('package-pick.png', (await cdp.send('Page.captureScreenshot', {}, page)).result.data);
+    saveScreenshot('package-pick.png', await capture(page));
     await G(`document.querySelector('[data-remove="${v2.slice(3)}"]').click()`);
     check('Remove takes one off the list', !!(await wait(async () => !(await list()).includes(v2.slice(3)))));
     await cdp.send('Page.navigate', { url: base + '/package/package.html?id=' + plain.slice(3) }, page);

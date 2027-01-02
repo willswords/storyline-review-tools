@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.12.0
+
+- **Fix and restart** for code a course builds from text, which Chrome blocks in a page inside an extension. The page offers it above the course: the extension writes the code the course tried to run (`eval`, `new Function`, `setTimeout` or `setInterval` with a string, handlers and `<script>`s added while it runs, `javascript:` links) into a file in its copy of the course, as real functions, and plays the course again. Your .zip isn't changed; **Remove the fixes** takes them away.
+  - Each blocked item shows its code, and whether it can be fixed, was fixed, or was fixed but failed when it ran (code that uses the variables around its `eval` can only run in an LMS).
+  - JSON read with `eval` now works without a fix, and libraries that find the global object with `Function('return this')` get it.
+
 ## 1.11.1
 
 - The LMS inspector's **CSV** button (was **Log CSV**) downloads the open tab's table: the log, the values, the interactions or the objectives (`<course> LMS interactions.csv` and so on). It's off on the Suspend data tab, which is one value: use Copy or JSON.

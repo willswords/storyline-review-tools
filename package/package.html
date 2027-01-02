@@ -33,19 +33,47 @@
       <button id="btnSummary" class="btn">Summary</button>
       <button id="btnPlay" class="btn primary">Play course</button>
       <button id="btnRestart" class="btn" title="Clear what the course has reported to the test LMS, and start it again from the beginning" hidden>Restart</button>
+      <button id="btnInspector" class="btn" aria-pressed="false" aria-controls="inspector" title="Everything the course has sent to the test LMS: each call, every value, interactions, objectives and suspend data">LMS inspector</button>
       <a id="btnOther" class="btn" href="package.html">Open another .zip</a>
     </div>
   </header>
   <div class="blocked" id="blocked" role="alert" hidden></div>
   <div class="lms-toast" id="toast" role="status" aria-live="assertive" hidden></div>
-  <!-- Any other SCORM course: its details (the side panel shows what it reports) -->
-  <main class="details" id="details" hidden></main>
-  <iframe id="frame" title="Course" allow="autoplay; fullscreen" allowfullscreen hidden></iframe>
+  <div class="stage">
+    <!-- Any other SCORM course: its details (the side panel shows what it reports) -->
+    <main class="details" id="details" hidden></main>
+    <iframe id="frame" title="Course" allow="autoplay; fullscreen" allowfullscreen hidden></iframe>
+    <!-- The LMS inspector (inspector.js) -->
+    <aside class="inspector" id="inspector" aria-label="LMS inspector" hidden>
+      <div class="insp-resize" id="inspResize" role="separator" aria-orientation="vertical" aria-label="Resize the LMS inspector (left and right arrow keys)" tabindex="0"></div>
+      <div class="insp-head">
+        <b>LMS inspector</b><span class="insp-ver" id="inspVer"></span><span class="grow"></span>
+        <button class="btn small" id="inspCopy" title="Copy this tab (tables as tab-separated text, which pastes into a spreadsheet)">Copy</button>
+        <button class="btn small" id="inspJson" title="Download everything the test LMS has received, as JSON">JSON</button>
+        <button class="btn small" id="inspCsv" title="Download the log of calls, as CSV">Log CSV</button>
+        <button class="btn small icon" id="inspClose" title="Close the LMS inspector" aria-label="Close the LMS inspector">×</button>
+      </div>
+      <div class="insp-tabs" role="tablist" aria-label="What the test LMS received">
+        <button role="tab" data-tab="log" aria-selected="true">Log <span class="insp-count" id="inspCountLog">0</span></button>
+        <button role="tab" data-tab="data" aria-selected="false" tabindex="-1">Data</button>
+        <button role="tab" data-tab="int" aria-selected="false" tabindex="-1">Interactions <span class="insp-count" id="inspCountInt">0</span></button>
+        <button role="tab" data-tab="obj" aria-selected="false" tabindex="-1">Objectives <span class="insp-count" id="inspCountObj">0</span></button>
+        <button role="tab" data-tab="suspend" aria-selected="false" tabindex="-1">Suspend data</button>
+      </div>
+      <div class="insp-tools" id="inspTools">
+        <input type="search" id="inspFilter" placeholder="Filter the calls" aria-label="Filter">
+        <span id="inspLogOnly"><label><input type="checkbox" id="inspHideGets"> Hide Get calls</label><label><input type="checkbox" id="inspErrors"> Errors only</label></span>
+      </div>
+      <p class="insp-note insp-empty" id="inspEmpty">The course hasn’t connected to the test LMS yet. Press <b>Play course</b>.</p>
+      <div class="insp-body" id="inspBody" role="tabpanel" tabindex="0" hidden></div>
+    </aside>
+  </div>
 </div>
 
 <script src="../src/unzip.js"></script>
 <script src="store.js"></script>
 <script src="lms.js"></script>
 <script src="package.js"></script>
+<script src="inspector.js"></script>
 </body>
 </html>

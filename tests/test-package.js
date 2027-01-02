@@ -81,11 +81,58 @@ const EXT = path.join(__dirname, '..');
     check('the panel shows Completed, from the test LMS', !!(await wait(() => P(`/Completed/.test(document.getElementById('compNow').textContent)`))), await P(`document.getElementById('compNow').textContent`));
     check('… and what it set', /cmi\.core\.lesson_status.*"completed"/.test(await P(`document.getElementById('lmsValues').innerText.replace(/\\n/g, ' ')`)) && /"90"/.test(await P(`document.getElementById('lmsValues').innerText`)));
     check('its eval is blocked, and the page says so', !!(await wait(() => G(`!document.getElementById('blocked').hidden && /eval/.test(document.getElementById('blocked').textContent)`))));
-    check('a message over the course when it completes', !!(await wait(() => G(`!document.getElementById('toast').hidden && /complete/.test(document.getElementById('toast').textContent)`))));
+    check('a message over the course when it completes', !!(await wait(() => G(`/Marked complete/.test(document.getElementById('toast').textContent)`))));   // (it hides after 8 seconds)
+    await frameEval(`(d) => { d.getElementById('nextLink').click(); return true; }`);
+    const blockedText = await wait(() => G(`(() => { const t = document.getElementById('blocked').textContent; return /javascript: link/.test(t) && t; })()`), 5000) || await G(`document.getElementById('blocked').textContent`);
+    check('What was blocked: the handler added at run time, with its element, text and code', /event handler written into the page’s HTML.*\(onclick\)/.test(blockedText) && blockedText.includes('<button id="answer2" class="choice big">') && blockedText.includes('“Hard hat and gloves”') && blockedText.includes('onclick="pick(2)"') && /line \d+ of a script in content\/index\.html/.test(blockedText), blockedText);
+    check('… the javascript: link, from the click', blockedText.includes('<a id="nextLink">') && blockedText.includes('href="javascript:next()"'));
+    check('… and the eval', /Code run from text \(eval/.test(blockedText));
+    await G(`(document.querySelector('#blocked details').open = true, 1)`);
+    saveScreenshot('package-blocked.png', (await cdp.send('Page.captureScreenshot', {}, page)).result.data);
+    await G(`(document.querySelector('#blocked details').open = false, 1)`);
     await frameEval(`(d) => { d.getElementById('pass').click(); return true; }`);
     check('its onclick runs (a listener now): Passed', !!(await wait(() => P(`/Passed/.test(document.getElementById('compNow').textContent)`))));
     saveScreenshot('package-scorm-panel.png', (await cdp.send('Page.captureScreenshot', {}, panel)).result.data);
     saveScreenshot('package-scorm.png', (await cdp.send('Page.captureScreenshot', {}, page)).result.data);
+
+    // ── The LMS inspector ──
+    await G(`document.getElementById('btnInspector').click()`);
+    // Run ($, tab) => … on the page; tab('data') opens a tab of the inspector
+    const I = expr => G(`(() => { const $ = id => document.getElementById(id); const tab = t => document.querySelector('#inspector [data-tab="' + t + '"]').click(); return (${expr})($, tab); })()`);
+    check('the LMS inspector opens', await I(`($) => !$('inspector').hidden && $('btnInspector').getAttribute('aria-pressed') === 'true'`));
+    const logText = await wait(() => I(`($) => $('inspBody').innerText.includes('LMSInitialize') && $('inspBody').innerText`));
+    check('Log: every call, with the SetValue of lesson_status', !!logText && /LMSSetValue\s+cmi\.core\.lesson_status\s+completed/.test(logText), (logText || '').slice(0, 200));
+    check('… a call before LMSInitialize is an error (301), highlighted', await I(`($) => [...$('inspBody').querySelectorAll('tr.err')].some(r => /301 Not initialized/.test(r.textContent))`));
+    await I(`($) => { $('inspErrors').click(); return 1; }`);
+    check('… Errors only leaves just that call', !!(await wait(() => I(`($) => { const r = $('inspBody').querySelectorAll('tbody tr'); return r.length === 1 && /LMSGetValue/.test(r[0].textContent); }`))));
+    await I(`($) => { $('inspErrors').click(); return 1; }`);
+    await I(`($, tab) => { tab('data'); return 1; }`);
+    check('Data: lesson_status set by the course, student_id a default', await I(`($) => { const rows = [...$('inspBody').querySelectorAll('tr')]; return rows.some(r => r.textContent.includes('cmi.core.lesson_status') && r.classList.contains('set')) && rows.some(r => r.textContent.includes('cmi.core.student_id') && r.classList.contains('default')); }`));
+    await I(`($, tab) => { tab('int'); return 1; }`);
+    check('Interactions: both, one right and one wrong', await I(`($) => $('inspCountInt').textContent === '2' && $('inspBody').querySelectorAll('tbody tr.ok').length === 1 && $('inspBody').querySelectorAll('tbody tr.err').length === 1 && $('inspBody').textContent.includes('Scene2_QuestionDraw11_Slide2_TrueFalse_0_1')`));
+    // Storyline's long IDs and responses wrap at their underscores, not a letter at a time
+    check('Interactions: long IDs wrap at underscores, and words stay whole', await I(`($) => { const rows = [...$('inspBody').querySelectorAll('tbody tr')]; const lines = td => { const r = document.createRange(); r.selectNodeContents(td); return Math.round(r.getBoundingClientRect().height / parseFloat(getComputedStyle(td).lineHeight)); }; return rows.every(r => r.getBoundingClientRect().height < 140) && lines(rows[0].children[2]) === 1 && lines(rows[1].children[5]) === 1 && lines(rows[0].children[1]) <= 4; }`), await I(`($) => [...$('inspBody').querySelectorAll('tbody tr')].map(r => Math.round(r.getBoundingClientRect().height) + 'px: ' + [...r.children].map(td => { const g = document.createRange(); g.selectNodeContents(td); return Math.round(g.getBoundingClientRect().height); }).join('/')).join(', ')`));
+    saveScreenshot('inspector-interactions.png', (await cdp.send('Page.captureScreenshot', {}, page)).result.data);
+    check('Copy: the open tab as tab-separated text', /^#\tID\tType/.test(await G(`window.__storylineReviewInspector.copyText()`)));
+    await I(`($, tab) => { tab('obj'); return 1; }`);
+    check('Objectives: status and score', await I(`($) => /safety/.test($('inspBody').textContent) && /passed/.test($('inspBody').textContent) && /90/.test($('inspBody').textContent)`));
+    await I(`($, tab) => { tab('suspend'); return 1; }`);
+    check('Suspend data: its length against the 1.2 limit, formatted as JSON', await I(`($) => /31 characters, of the 4,096/.test($('inspBody').textContent) && /"slide": 2/.test($('inspBody').querySelector('textarea').value)`), await I(`($) => $('inspBody').textContent.slice(0, 120)`));
+    saveScreenshot('inspector-suspend.png', (await cdp.send('Page.captureScreenshot', {}, page)).result.data);
+    const exported = JSON.parse(await G(`window.__storylineReviewInspector.exportJson()`));
+    check('JSON export: the log (with error names) and the interactions', exported.log.length >= 20 && exported.interactions.length === 2 && exported.log[0].errorName === 'Not initialized' && exported.scormVersion === '1.2', exported.log.length);
+    const csvText = await G(`window.__storylineReviewInspector.logCsv()`);
+    check('CSV of the log: a header and a row per call', csvText.startsWith('#,Seconds,Call') && csvText.split('\r\n').filter(Boolean).length === exported.log.length + 1);
+    await I(`($, tab) => { tab('log'); return 1; }`);
+    await sleep(300);
+    saveScreenshot('inspector-log.png', (await cdp.send('Page.captureScreenshot', {}, page)).result.data);
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 800, height: 900, deviceScaleFactor: 1, mobile: false }, page);
+    await sleep(300);
+    saveScreenshot('inspector-narrow.png', (await cdp.send('Page.captureScreenshot', {}, page)).result.data);
+    await cdp.send('Emulation.clearDeviceMetricsOverride', {}, page);
+    const before = await G(`window.__storylineReviewLms.details().logCount`);
+    await G(`document.getElementById('btnRestart').click()`);
+    check('Restart clears the log (the course starts again)', !!(await wait(() => G(`(d => d.logCount > 5 && d.logCount < ${before} && !d.log.some(e => e.element === 'cmi.core.lesson_status' && e.value === 'passed'))(window.__storylineReviewLms.details())`))));
 
     // ── A Storyline course: summary, compare, play ──
     const v1 = await upload(zips.v1);
@@ -116,6 +163,14 @@ const EXT = path.join(__dirname, '..');
     await P(`chrome.storage.local.set({ settings: { freeNav: true } }).then(() => 1)`);
     check('turning an option on reloads the course with it', !!(await wait(() => frameEval(`(d, w) => JSON.parse(w.localStorage.getItem('storylineReviewTools.settings') || '{}').freeNav === true && (w.__fixtureLoaded || []).includes('data')`))));
     await P(`chrome.storage.local.set({ settings: {} }).then(() => 1)`);
+    // The side panel's Open LMS inspector opens the drawer on a Storyline course's page too
+    await G(`window.__storylineReviewInspector.close()`);
+    await P(`document.getElementById('btnInspector').click()`);
+    check('the panel’s Open LMS inspector opens it (a Storyline course)', !!(await wait(() => G(`!document.getElementById('inspector').hidden`))));
+    await G(`document.querySelector('#inspector [data-tab="suspend"]').click()`);
+    check('… SCORM 2004: the suspend data against its limit; Storyline’s isn’t readable text', !!(await wait(() => G(`/5,000 characters, of the 64,000/.test(document.getElementById('inspBody').textContent) && /Storyline compresses/.test(document.getElementById('inspBody').textContent)`))));
+    await G(`document.querySelector('#inspector [data-tab="int"]').click()`);
+    check('… its 2004 interaction, with its description', await G(`document.getElementById('inspCountInt').textContent === '1' && /What do you wear on site\?/.test(document.getElementById('inspBody').textContent)`));
     saveScreenshot('package-storyline.png', (await cdp.send('Page.captureScreenshot', {}, page)).result.data);
 
     // ── Recent uploads ──

@@ -38,7 +38,10 @@
 
   const pkg = () => window.__storylineReviewPackage || {};
   let values, version, initialized, terminated, lastError, history, calls, commits, startedAt;
-  const listeners = new Set();
+  // For the LMS inspector (inspector.js): every call, and which values the course set itself
+  const LOG_KEEP = 5000;
+  let log, logCount, setByCourse;
+  const listeners = new Set(), logListeners = new Set();
 
   function reset() {
     const mastery = pkg().masteryScore;
@@ -59,7 +62,9 @@
       'cmi.learner_preference.delivery_speed': '1', 'cmi.learner_preference.audio_captioning': '0'
     };
     version = null; initialized = false; terminated = false; lastError = '0'; history = []; calls = 0; commits = 0; startedAt = Date.now();
+    log = []; logCount = 0; setByCourse = new Set();
     notify();
+    notifyLog();
   }
 
   function snapshot() {
@@ -88,6 +93,31 @@
     }, 30);
   }
 
+  // Each call for the log: run it, then note what it returned and the error it left. Only the last LOG_KEEP are kept.
+  // (The inspector is told separately, so a course reading values many times a second doesn't update the side panel.)
+  let logTimer = 0;
+  function notifyLog() {
+    clearTimeout(logTimer);
+    logTimer = setTimeout(() => { for (const fn of [...logListeners]) { try { fn(logCount); } catch (e) { logListeners.delete(fn); } } }, 100);
+  }
+  function logged(fn, element, value, run) {
+    const result = run();
+    logCount++;
+    log.push({ n: logCount, at: Date.now() - startedAt, fn, element: element == null ? '' : String(element), value: value == null ? '' : String(value), result: String(result), error: lastError });
+    if (log.length > LOG_KEEP) log.splice(0, log.length - LOG_KEEP);
+    notifyLog();
+    return result;
+  }
+  // Asking for the last error doesn't change it
+  function loggedQuiet(fn, code, run) {
+    const keep = lastError, result = run();
+    logCount++;
+    log.push({ n: logCount, at: Date.now() - startedAt, fn, element: code == null ? '' : String(code), value: '', result: String(result), error: keep });
+    if (log.length > LOG_KEEP) log.splice(0, log.length - LOG_KEEP);
+    notifyLog();
+    return result;
+  }
+
   const count = prefix => {
     let n = 0;
     const re = new RegExp('^' + prefix.replace(/\./g, '\\.') + '\\.(\\d+)\\.');
@@ -114,6 +144,7 @@
     lastError = '0';
     const was = values[el];
     values[el] = v;
+    setByCourse.add(el);
     if (TRACKED.test(el) && was !== v) history.push({ at: Date.now() - startedAt, element: el, value: v });
     notify();
     return 'true';
@@ -146,30 +177,39 @@
   const errorString = code => ERRORS[String(code)] || '';
 
   window.API = {
-    LMSInitialize: () => initialize(false),
-    LMSFinish: () => terminate(false),
-    LMSGetValue: el => getValue(el, false),
-    LMSSetValue: (el, v) => setValue(el, v, false),
-    LMSCommit: () => commit(false),
-    LMSGetLastError: () => lastError,
-    LMSGetErrorString: errorString,
-    LMSGetDiagnostic: code => errorString(code || lastError)
+    LMSInitialize: arg => logged('LMSInitialize', '', arg, () => initialize(false)),
+    LMSFinish: arg => logged('LMSFinish', '', arg, () => terminate(false)),
+    LMSGetValue: el => logged('LMSGetValue', el, '', () => getValue(el, false)),
+    LMSSetValue: (el, v) => logged('LMSSetValue', el, v, () => setValue(el, v, false)),
+    LMSCommit: arg => logged('LMSCommit', '', arg, () => commit(false)),
+    LMSGetLastError: () => loggedQuiet('LMSGetLastError', '', () => lastError),
+    LMSGetErrorString: code => loggedQuiet('LMSGetErrorString', code, () => errorString(code)),
+    LMSGetDiagnostic: code => loggedQuiet('LMSGetDiagnostic', code, () => errorString(code || lastError))
   };
   window.API_1484_11 = {
-    Initialize: () => initialize(true),
-    Terminate: () => terminate(true),
-    GetValue: el => getValue(el, true),
-    SetValue: (el, v) => setValue(el, v, true),
-    Commit: () => commit(true),
-    GetLastError: () => lastError,
-    GetErrorString: code => (ERRORS[code + '_2004'] || errorString(code)),
-    GetDiagnostic: code => (ERRORS[(code || lastError) + '_2004'] || errorString(code || lastError))
+    Initialize: arg => logged('Initialize', '', arg, () => initialize(true)),
+    Terminate: arg => logged('Terminate', '', arg, () => terminate(true)),
+    GetValue: el => logged('GetValue', el, '', () => getValue(el, true)),
+    SetValue: (el, v) => logged('SetValue', el, v, () => setValue(el, v, true)),
+    Commit: arg => logged('Commit', '', arg, () => commit(true)),
+    GetLastError: () => loggedQuiet('GetLastError', '', () => lastError),
+    GetErrorString: code => loggedQuiet('GetErrorString', code, () => (ERRORS[code + '_2004'] || errorString(code))),
+    GetDiagnostic: code => loggedQuiet('GetDiagnostic', code, () => (ERRORS[(code || lastError) + '_2004'] || errorString(code || lastError)))
   };
+  // An error code's name, for the log (SCORM 2004 names where they differ)
+  const errorName = (code, v2004) => (v2004 && ERRORS[code + '_2004']) || ERRORS[String(code)] || '';
+  function details() {
+    return { version, initialized, terminated, startedAt, values: Object.assign({}, values), setByCourse: [...setByCourse], log: log.slice(), logCount, dropped: logCount - log.length };
+  }
   Object.defineProperty(window, '__storylineReviewLms', {
     value: {
       subscribe(fn) { listeners.add(fn); try { fn(snapshot()); } catch (e) {} return () => listeners.delete(fn); },
       snapshot,
-      reset
+      reset,
+      // For the LMS inspector: everything recorded, and a call when there's more (with the number of calls so far)
+      details,
+      errorName,
+      onLog(fn) { logListeners.add(fn); return () => logListeners.delete(fn); }
     }
   });
   reset();

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.11.0
+
+- **LMS inspector** for courses opened from a .zip: a drawer beside the course (the **LMS inspector** button at the top of the page, or **Open LMS inspector** in the side panel) with everything the test LMS has received, updating as the course plays.
+  - **Log:** every call, with its element, value, what was returned, and the error code and name. Failed calls are highlighted; filter by text, hide Get calls, or show errors only.
+  - **Data:** every value, grouped, each marked as set by the course or a default.
+  - **Interactions** and **Objectives** as tables.
+  - **Suspend data** in full, with its length against the SCORM limit.
+- **Copy** the open tab (as tab-separated text, for a spreadsheet), or download everything as **JSON**, or the log as **CSV**.
+- **What was blocked** now says what each blocked script was (an event handler added at run time, a `javascript:` link, `eval`), the element it was on (tag, id, classes and text), its code, and where it came from, so you can find it in the course.
+- Inspector tables wrap long IDs (like Storyline's `Scene2_QuestionDraw11_Slide1_MultiChoice_0_0`) at their underscores, and keep words whole.
+- The "Marked complete" message now also shows for a course that completes within moments of loading.
+
 ## 1.10.0
 
 - **Open a course from a .zip.** **Open .zip**, at the top of the side panel, opens a page where you choose or drop a published course's .zip (a SCORM 1.2 or 2004 package, or Storyline's web output). It opens in this browser, inside the extension; nothing is uploaded anywhere.

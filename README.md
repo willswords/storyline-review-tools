@@ -43,6 +43,18 @@ Or open a published course from its .zip, without uploading it to Review: see [O
 
 Either way, the page stands in for the LMS: a **test LMS** (SCORM 1.2 and 2004) takes every call the course makes. **Test LMS received**, under Completion in the panel, shows what the course set (`cmi.core.lesson_status`, `cmi.completion_status`, `cmi.success_status`, the score) and, in Developer mode, each change as it happens. A message shows on the page when a course that isn't Storyline reports passed, completed or failed. What the course sets is kept while the page is open, so a course reloaded for a new setting resumes, as it would in an LMS; **Restart** clears it and starts again.
 
+#### LMS inspector
+
+**LMS inspector**, in the bar at the top of the page (or **Open LMS inspector** under Test LMS received in the side panel), opens a drawer beside the course with everything the test LMS has received, updating as the course plays. Drag its left edge to make it wider (or use the left and right arrow keys on the edge); it remembers its width and whether it's open.
+
+- **Log:** every call the course makes, in order: `LMSSetValue`, `GetValue`, `Commit` and so on, with the element, the value, what the LMS returned, and the error code and its name. A call that fails (such as one made before the course initializes) is highlighted. Filter it by text, hide the Get calls (Storyline reads values often), or show errors only. The last 5,000 calls are kept.
+- **Data:** every `cmi` value, grouped (status and score, interactions, objectives, suspend and launch data, location and session, learner), each marked as set by the course or the test LMS's default. Search it by name or value.
+- **Interactions:** one row per `cmi.interactions` entry: its id, type, the learner's response, the correct response(s), the result, weighting, latency, time and description. Correct answers are green, wrong ones red.
+- **Objectives:** one row per `cmi.objectives` entry: its id, status, score and description.
+- **Suspend data:** the course's resume data in full, with its length against the SCORM limit (4,096 characters in SCORM 1.2, 64,000 in 2004) and a warning when it's over, as an LMS may cut it off. JSON is shown formatted. Storyline compresses its resume data, so it isn't readable text.
+
+**Copy** copies the open tab: tables as tab-separated text, which pastes into a spreadsheet, and the suspend data as it is. **JSON** downloads everything (the course's details, every value, the interactions, objectives, suspend data and the log), and **Log CSV** the log of calls, for a bug report or an LMS administrator. Restart clears it all.
+
 **Changes since an earlier version** treats each upload as a version: open the .zip of a new build of the same course and it's compared with the builds uploaded before (uploads aren't compared with versions opened on Review).
 
 The page lists the **last 5 uploads** to open again or remove; older ones are removed (their text is still kept for comparing). Opening the same .zip again reuses the copy already stored.
@@ -250,7 +262,7 @@ The package page defines the SCORM APIs (`window.API` and `window.API_1484_11`) 
 | `src/bridge.js` | Connects the course frame to the extension: passes the settings in, reloads the course when they change, reports to the side panel. |
 | `src/background.js` | Opens the side panel from the toolbar button, shows **ON** on it, runs the course scripts on the sites added in Options, and serves the files of courses opened from a .zip. |
 | `src/unzip.js` | Reads a .zip, without a library. |
-| `package/` | Opening a course from a .zip: the page (`package.html`, `package.js`), storing the upload and rewriting its pages (`store.js`), the test LMS (`lms.js`), the summary of a Storyline course (`summary.js`), and the report of code the browser blocked (`frame-watch.js`). |
+| `package/` | Opening a course from a .zip: the page (`package.html`, `package.js`), storing the upload and rewriting its pages (`store.js`), the test LMS (`lms.js`) and its inspector (`inspector.js`), the summary of a Storyline course (`summary.js`), and the report of code the browser blocked (`frame-watch.js`). |
 | `sidepanel/` | The side panel. |
 | `options/` | The Options page: the other sites the extension works on, and which side panel sections show. |
 | `icons/` | The toolbar icon. |
@@ -271,7 +283,7 @@ This builds `storyline-review-tools.zip` with only what the extension runs: `man
 node tests/run-all.js
 ```
 
-Most tests run against real courses: your own Review links and a published quiz, listed in `tests/courses.json` (not in git). The .zip tests (`unzip`, `package`) make their own small packages and need no course. [tests/README.md](tests/README.md) explains how to set them up and what each test checks.
+Most tests run against real courses: your own Review links and a published quiz, listed in `tests/courses.json` (not in git). The .zip tests (`unzip`, `inspector`, `package`) make their own small packages and need no course. [tests/README.md](tests/README.md) explains how to set them up and what each test checks.
 
 ## Permissions
 

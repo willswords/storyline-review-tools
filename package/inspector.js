@@ -116,9 +116,10 @@
   const OPEN_KEY = 'storylineReviewTools.inspector.open', WIDTH_KEY = 'storylineReviewTools.inspector.width';
   let tab = 'log', renderedLog = 0, logFilterKey = '';
   const MAX_CELL = 300;   // longer values (such as suspend data) are cut in the table; the full text is in its title, the copy and the download
-  // An element name that can wrap after its dots (cmi.interactions.<wbr>0.<wbr>result), not in the middle of a word
-  const dotted = s => esc(s).replace(/\./g, '.<wbr>');
-  const cell = v => { const s = String(v == null ? '' : v); return s.length > MAX_CELL ? '<span title="' + esc(s.slice(0, 5000)) + '">' + esc(s.slice(0, MAX_CELL)) + '… <i>(' + s.length + ' characters)</i></span>' : esc(s); };
+  // Long names wrap after their dots, underscores and slashes (cmi.interactions.<wbr>0.<wbr>result,
+  // Scene2_<wbr>QuestionDraw11_<wbr>…), never in the middle of a word
+  const dotted = s => esc(s).replace(/([._\/])(?=.)/g, '$1<wbr>');
+  const cell = v => { const s = String(v == null ? '' : v); return s.length > MAX_CELL ? '<span title="' + esc(s.slice(0, 5000)) + '">' + dotted(s.slice(0, MAX_CELL)) + '… <i>(' + s.length + ' characters)</i></span>' : dotted(s); };
 
   // Open and close (remembered), and the width (dragged at its left edge, remembered)
   function setOpen(open) {

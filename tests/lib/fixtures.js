@@ -56,12 +56,12 @@ function scormZip(title = 'Plain SCORM course') {
     if (!api) return;
     api.LMSGetValue('cmi.core.lesson_status');   // (before LMSInitialize: error 301, for the LMS inspector's log)
     api.LMSInitialize('');
-    api.LMSSetValue('cmi.interactions.0.id', 'Q1_hard_hat');
+    api.LMSSetValue('cmi.interactions.0.id', 'Scene2_QuestionDraw11_Slide1_MultiChoice_0_0');
     api.LMSSetValue('cmi.interactions.0.type', 'choice');
-    api.LMSSetValue('cmi.interactions.0.student_response', 'a');
-    api.LMSSetValue('cmi.interactions.0.correct_responses.0.pattern', 'a');
+    api.LMSSetValue('cmi.interactions.0.student_response', 'The_physical_and_organizational_zones_where_work_happens_on_a_site');
+    api.LMSSetValue('cmi.interactions.0.correct_responses.0.pattern', 'The_physical_and_organizational_zones_where_work_happens_on_a_site');
     api.LMSSetValue('cmi.interactions.0.result', 'correct');
-    api.LMSSetValue('cmi.interactions.1.id', 'Q2_gloves');
+    api.LMSSetValue('cmi.interactions.1.id', 'Scene2_QuestionDraw11_Slide2_TrueFalse_0_1');
     api.LMSSetValue('cmi.interactions.1.type', 'true-false');
     api.LMSSetValue('cmi.interactions.1.student_response', 'f');
     api.LMSSetValue('cmi.interactions.1.correct_responses.0.pattern', 't');

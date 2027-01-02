@@ -106,7 +106,7 @@ function setView(v) {
 }
 $('btnSummary').addEventListener('click', () => setView('summary'));
 $('btnPlay').addEventListener('click', () => setView('play'));
-$('btnRestart').addEventListener('click', () => { lms.reset(); lastStatus = null; setView('play'); });
+$('btnRestart').addEventListener('click', () => { lms.reset(); lastStatus = 'not attempted'; setView('play'); });
 
 // A course that isn't Storyline: what the package says about itself
 function showDetails() {
@@ -137,7 +137,8 @@ window.__storylineReviewBlocked = r => {
 
 // ── Not Storyline: answering the side panel, and a message when the status changes ──
 const WORDS = { passed: 'Marked passed', completed: 'Marked complete', failed: 'Marked failed' };
-let lastStatus = null, toastTimer = 0;
+// The test LMS starts at 'not attempted' (and again on Restart), so a course that completes within moments of loading still gets its message
+let lastStatus = 'not attempted', toastTimer = 0;
 function genericState() {
   return {
     player: true, storyline: false, title: entry.title, playing: view === 'play',

@@ -106,7 +106,7 @@ function setView(v) {
 }
 $('btnSummary').addEventListener('click', () => setView('summary'));
 $('btnPlay').addEventListener('click', () => setView('play'));
-$('btnRestart').addEventListener('click', () => { lms.reset(); lastStatus = null; setView('play'); });
+$('btnRestart').addEventListener('click', () => { lms.reset(); lastStatus = 'not attempted'; setView('play'); });
 
 // A course that isn't Storyline: what the package says about itself
 function showDetails() {
@@ -122,22 +122,51 @@ function showDetails() {
     '<dl>' + rows.map(([k, v]) => '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>').join('') + '</dl></div>';
 }
 
-// Code the extension's pages can't run (frame-watch.js reports it): said once above the course
+// Code the extension's pages can't run (frame-watch.js reports it): said once above the course, with each thing
+// blocked: what kind it was, the element it was on (when Chrome says), and where in the course's scripts
 const blocked = new Map();
+function blockedElement(el) {
+  if (!el) return '';
+  return '<' + el.tag + (el.id ? ' id="' + el.id + '"' : '') + (el.classes && el.classes.length ? ' class="' + el.classes.join(' ') + '"' : '') + '>';
+}
+function blockedKind(x) {
+  const h = x.element && x.element.handlers && x.element.handlers[0];
+  if (x.blocked === 'eval' || /eval/.test(x.blocked)) return 'Code run from text (eval, new Function or setTimeout with a string)';
+  if (/script-src-attr/.test(x.directive)) return 'An event handler written into the page’s HTML while the course runs' + (h ? ' (' + h.name + ')' : '');
+  if (h && /^\s*javascript:/i.test(h.code)) return 'A javascript: link';
+  if (x.element && x.element.tag === 'script') return 'A <script> added to the page while the course runs';
+  if (x.blocked === 'inline') return 'Inline script (a javascript: link, or a <script> added while the course runs)';
+  return 'A script from ' + x.blocked;
+}
+function blockedWhere(x) {
+  const page = x.page.replace(/^\/pkg\/[^/]+\//, '');
+  if (x.source && x.source !== 'chrome-extension') return x.source.replace(/^chrome-extension:\/\/[^/]+\/pkg\/[^/]+\//, '') + (x.line ? ', line ' + x.line : '') + ' (in ' + page + ')';
+  return (x.line > 1 ? 'line ' + x.line + ' of a script in ' : '') + page;   // (Chrome doesn't name a script inside an extension)
+}
 window.__storylineReviewBlocked = r => {
-  const key = r.directive + ' ' + (r.blocked || '') + ' ' + r.source + ':' + r.line;
+  const el = r.element;
+  const key = r.directive + ' ' + (r.blocked || '') + ' ' + r.source + ':' + r.line + ' ' + (el ? blockedElement(el) + (el.handlers || []).map(h => h.name + h.code).join() : '');
   if (blocked.has(key) || blocked.size > 20) return;
   blocked.set(key, r);
   const evals = [...blocked.values()].some(x => x.blocked === 'eval' || /unsafe-eval/.test(x.directive) || /eval/.test(x.blocked));
   $('blocked').hidden = false;
   $('blocked').innerHTML = '⚠ This course tried to run ' + (evals ? 'code from text (eval)' : 'a script') + ', which Chrome doesn’t allow in a page inside an extension, so parts of it may not work here. ' +
-    'Check it on Articulate Review or in your LMS as well.<details><summary>What was blocked</summary>' +
-    [...blocked.values()].map(x => '<code>' + esc(x.directive + (x.blocked ? ' · ' + x.blocked : '') + ' · ' + (x.source || x.page) + (x.line ? ':' + x.line : '') + (x.sample ? '\n' + x.sample : '')) + '</code>').join('') + '</details>';
+    'Check it on Articulate Review or in your LMS as well.<details><summary>What was blocked (' + blocked.size + ')</summary><ul class="blocked-list">' +
+    [...blocked.values()].map(x => {
+      const e = x.element;
+      return '<li><b>' + esc(blockedKind(x)) + '</b>' +
+        (e ? '<div>On <code>' + esc(blockedElement(e)) + '</code>' + (e.text ? ' “' + esc(e.text) + '”' : '') + '</div>' +
+          (e.handlers || []).map(h => '<div><code>' + esc(h.name + '="' + h.code + '"') + '</code></div>').join('') +
+          (e.code ? '<div><code>' + esc(e.code) + '</code></div>' : '') : '') +
+        (x.sample ? '<div><code>' + esc(x.sample) + '</code></div>' : '') +
+        '<div class="blocked-where">' + esc(blockedWhere(x)) + ' · ' + esc(x.directive) + '</div></li>';
+    }).join('') + '</ul></details>';
 };
 
 // ── Not Storyline: answering the side panel, and a message when the status changes ──
 const WORDS = { passed: 'Marked passed', completed: 'Marked complete', failed: 'Marked failed' };
-let lastStatus = null, toastTimer = 0;
+// The test LMS starts at 'not attempted' (and again on Restart), so a course that completes within moments of loading still gets its message
+let lastStatus = 'not attempted', toastTimer = 0;
 function genericState() {
   return {
     player: true, storyline: false, title: entry.title, playing: view === 'play',
@@ -150,7 +179,10 @@ function sendState() {
   chrome.runtime.sendMessage({ type: 'state', state: genericState(), tabId: myTab }).catch(() => {});   // (fails harmlessly when the panel is closed)
 }
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (!entry || entry.storyline || !msg || msg.tabId == null || msg.tabId !== myTab) return;
+  if (!entry || !msg || msg.tabId == null || msg.tabId !== myTab) return;
+  // From the side panel's "Open LMS inspector", for any course (inspector.js)
+  if (msg.type === 'open-inspector') { sendResponse({ ok: true }); window.__storylineReviewInspector.open(); return; }
+  if (entry.storyline) return;
   if (msg.type === 'get-state') sendResponse({ state: genericState() });
   else if (msg.type === 'reload') { sendResponse({ ok: true }); if (view === 'play') setView('play'); }
 });

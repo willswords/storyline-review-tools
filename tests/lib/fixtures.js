@@ -54,12 +54,31 @@ function scormZip(title = 'Plain SCORM course') {
     api = findAPI(window);
     document.getElementById('out').textContent = api ? 'connected' : 'no LMS';
     if (!api) return;
+    api.LMSGetValue('cmi.core.lesson_status');   // (before LMSInitialize: error 301, for the LMS inspector's log)
     api.LMSInitialize('');
+    api.LMSSetValue('cmi.interactions.0.id', 'Scene2_QuestionDraw11_Slide1_MultiChoice_0_0');
+    api.LMSSetValue('cmi.interactions.0.type', 'choice');
+    api.LMSSetValue('cmi.interactions.0.student_response', 'The_physical_and_organizational_zones_where_work_happens_on_a_site');
+    api.LMSSetValue('cmi.interactions.0.correct_responses.0.pattern', 'The_physical_and_organizational_zones_where_work_happens_on_a_site');
+    api.LMSSetValue('cmi.interactions.0.result', 'correct');
+    api.LMSSetValue('cmi.interactions.1.id', 'Scene2_QuestionDraw11_Slide2_TrueFalse_0_1');
+    api.LMSSetValue('cmi.interactions.1.type', 'true-false');
+    api.LMSSetValue('cmi.interactions.1.student_response', 'f');
+    api.LMSSetValue('cmi.interactions.1.correct_responses.0.pattern', 't');
+    api.LMSSetValue('cmi.interactions.1.result', 'wrong');
+    api.LMSSetValue('cmi.objectives.0.id', 'safety');
+    api.LMSSetValue('cmi.objectives.0.status', 'passed');
+    api.LMSSetValue('cmi.objectives.0.score.raw', '90');
+    api.LMSSetValue('cmi.suspend_data', '{"slide":2,"answers":["a","f"]}');
     api.LMSSetValue('cmi.core.lesson_status', 'incomplete');
     api.LMSSetValue('cmi.core.score.raw', '90');
     api.LMSSetValue('cmi.core.lesson_status', 'completed');
     api.LMSCommit('');
     try { eval('1 + 1'); } catch (e) { document.body.setAttribute('data-eval', 'blocked'); }
+    // Handlers written into HTML while the course runs, which the upload can't turn into listeners
+    var quiz = document.createElement('div');
+    quiz.innerHTML = '<button id="answer2" class="choice big" onclick="pick(2)">Hard hat and gloves</button> <a id="nextLink" href="javascript:next()">Next</a>';
+    document.body.appendChild(quiz);
   }
 </script></head>
 <body onload="start()"><p id="out">not started</p><button id="pass" onclick="api.LMSSetValue('cmi.core.lesson_status', 'passed'); api.LMSCommit(''); return false;">Pass</button></body></html>`,
@@ -95,6 +114,12 @@ function storylineZip(version = 1) {
     api.SetValue('cmi.completion_status', 'completed');
     api.SetValue('cmi.success_status', 'passed');
     api.SetValue('cmi.score.scaled', '1');
+    api.SetValue('cmi.interactions.0.id', 'Q1');
+    api.SetValue('cmi.interactions.0.type', 'choice');
+    api.SetValue('cmi.interactions.0.learner_response', 'hard_hat');
+    api.SetValue('cmi.interactions.0.result', 'correct');
+    api.SetValue('cmi.interactions.0.description', 'What do you wear on site?');
+    api.SetValue('cmi.suspend_data', new Array(5001).join('x'));
     api.Commit('');
   }, 500);`;
   const page = title => `<!DOCTYPE html>

@@ -241,6 +241,9 @@
     $('inspTools').hidden = tab !== 'log' && tab !== 'data';
     $('inspLogOnly').hidden = tab !== 'log';
     $('inspFilter').placeholder = tab === 'log' ? 'Filter the calls' : 'Search the values';
+    // CSV downloads the open table; the suspend data is one value, so it's Copy or JSON
+    $('inspCsv').disabled = !TAB_FILES[tab];
+    $('inspCsv').title = TAB_FILES[tab] ? 'Download the ' + TAB_FILES[tab] + ' as CSV, for a spreadsheet' : 'The suspend data is one value: use Copy, or JSON';
     const connected = !!d.version;
     $('inspEmpty').hidden = connected;
     body.hidden = !connected;
@@ -255,17 +258,23 @@
   lms.onLog(() => { if (tab === 'log') render(false); else if (!body.contains(document.activeElement) && !String(getSelection()).length) render(true); });
 
   // ── Copy and download ──
+  // The open tab as rows (with its header), for Copy and CSV. The log: the calls shown, for Copy; every call, for CSV
+  const TAB_FILES = { log: 'log', data: 'values', int: 'interactions', obj: 'objectives' };
+  function tabRows(t, d, shownOnly) {
+    if (t === 'log') return [LOG_HEAD].concat(logRows(shownOnly ? d.log.filter(e => logVisible(e, d)) : d.log, lms.errorName, d.version));
+    if (t === 'data') return [['Element', 'Value', 'Source']].concat(groupValues(d.values, d.setByCourse).flatMap(g => g.rows).map(r => [r.key, r.value, r.set ? 'set by the course' : 'default']));
+    if (t === 'int') return [INTERACTION_HEAD].concat(interactionRows(interactions(d.values)));
+    if (t === 'obj') return [OBJECTIVE_HEAD].concat(objectiveRows(objectives(d.values)));
+    return null;
+  }
   function copyText() {
-    const d = lms.details();
-    if (tab === 'log') return tsv([LOG_HEAD].concat(logRows(d.log.filter(e => logVisible(e, d)), lms.errorName, d.version)));
-    if (tab === 'data') return tsv([['Element', 'Value', 'Source']].concat(groupValues(d.values, d.setByCourse).flatMap(g => g.rows).map(r => [r.key, r.value, r.set ? 'set by the course' : 'default'])));
-    if (tab === 'int') return tsv([INTERACTION_HEAD].concat(interactionRows(interactions(d.values))));
-    if (tab === 'obj') return tsv([OBJECTIVE_HEAD].concat(objectiveRows(objectives(d.values))));
-    return d.values['cmi.suspend_data'] || '';
+    const d = lms.details(), rows = tabRows(tab, d, true);
+    return rows ? tsv(rows) : d.values['cmi.suspend_data'] || '';
   }
   api.copyText = copyText;
   api.exportJson = () => JSON.stringify(exportData(lms.details(), pkg(), lms.errorName), null, 2);
-  api.logCsv = () => { const d = lms.details(); return csv([LOG_HEAD].concat(logRows(d.log, lms.errorName, d.version))); };
+  // The open tab as CSV (any tab but the suspend data), or the one named
+  api.csv = t => { const rows = tabRows(t || tab, lms.details(), false); return rows ? csv(rows) : ''; };
   const flash = (btn, text) => { const was = btn.textContent; btn.textContent = text; setTimeout(() => { btn.textContent = was; }, 1500); };
   $('inspCopy').addEventListener('click', async e => {
     const btn = e.currentTarget, text = copyText();
@@ -282,7 +291,7 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   }
   $('inspJson').addEventListener('click', () => download(api.exportJson(), fileBase() + ' LMS data.json', 'application/json'));
-  $('inspCsv').addEventListener('click', () => download('\ufeff' + api.logCsv(), fileBase() + ' LMS log.csv', 'text/csv'));   // (the BOM so Excel reads it as UTF-8)
+  $('inspCsv').addEventListener('click', () => { if (TAB_FILES[tab]) download('\ufeff' + api.csv(tab), fileBase() + ' LMS ' + TAB_FILES[tab] + '.csv', 'text/csv'); });   // (the BOM so Excel reads it as UTF-8)
 
   try { if (localStorage.getItem(OPEN_KEY) === '1') setOpen(true); } catch (e) {}
 })(typeof globalThis !== 'undefined' ? globalThis : this);

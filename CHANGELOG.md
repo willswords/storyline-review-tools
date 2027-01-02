@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.1
+
+- The LMS inspector's **CSV** button (was **Log CSV**) downloads the open tab's table: the log, the values, the interactions or the objectives (`<course> LMS interactions.csv` and so on). It's off on the Suspend data tab, which is one value: use Copy or JSON.
+
 ## 1.11.0
 
 - **LMS inspector** for courses opened from a .zip: a drawer beside the course (the **LMS inspector** button at the top of the page, or **Open LMS inspector** in the side panel) with everything the test LMS has received, updating as the course plays.

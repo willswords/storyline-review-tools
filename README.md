@@ -53,7 +53,7 @@ Either way, the page stands in for the LMS: a **test LMS** (SCORM 1.2 and 2004) 
 - **Objectives:** one row per `cmi.objectives` entry: its id, status, score and description.
 - **Suspend data:** the course's resume data in full, with its length against the SCORM limit (4,096 characters in SCORM 1.2, 64,000 in 2004) and a warning when it's over, as an LMS may cut it off. JSON is shown formatted. Storyline compresses its resume data, so it isn't readable text.
 
-**Copy** copies the open tab: tables as tab-separated text, which pastes into a spreadsheet, and the suspend data as it is. **JSON** downloads everything (the course's details, every value, the interactions, objectives, suspend data and the log), and **Log CSV** the log of calls, for a bug report or an LMS administrator. Restart clears it all.
+**Copy** copies the open tab: tables as tab-separated text, which pastes into a spreadsheet, and the suspend data as it is. **JSON** downloads everything (the course's details, every value, the interactions, objectives, suspend data and the log), and **CSV** the open tab's table (the log, the values, the interactions or the objectives), for a spreadsheet, a bug report or an LMS administrator. Restart clears it all.
 
 **Changes since an earlier version** treats each upload as a version: open the .zip of a new build of the same course and it's compared with the builds uploaded before (uploads aren't compared with versions opened on Review).
 

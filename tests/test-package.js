@@ -121,8 +121,19 @@ const EXT = path.join(__dirname, '..');
     saveScreenshot('inspector-suspend.png', (await cdp.send('Page.captureScreenshot', {}, page)).result.data);
     const exported = JSON.parse(await G(`window.__storylineReviewInspector.exportJson()`));
     check('JSON export: the log (with error names) and the interactions', exported.log.length >= 20 && exported.interactions.length === 2 && exported.log[0].errorName === 'Not initialized' && exported.scormVersion === '1.2', exported.log.length);
-    const csvText = await G(`window.__storylineReviewInspector.logCsv()`);
+    const csvText = await G(`window.__storylineReviewInspector.csv('log')`);
     check('CSV of the log: a header and a row per call', csvText.startsWith('#,Seconds,Call') && csvText.split('\r\n').filter(Boolean).length === exported.log.length + 1);
+    check('… on the Suspend data tab, CSV is off (one value)', await I(`($) => $('inspCsv').disabled`));
+    await I(`($, tab) => { tab('int'); return 1; }`);
+    check('CSV on the Interactions tab: the interactions, with their IDs and results', await I(`($) => !$('inspCsv').disabled && /interactions/.test($('inspCsv').title)`) &&
+      await G(`(() => { const t = window.__storylineReviewInspector.csv(); return t.startsWith('#,ID,Type') && t.split('\\r\\n').filter(Boolean).length === 3 && t.includes('Scene2_QuestionDraw11_Slide2_TrueFalse_0_1') && /,wrong,/.test(t); })()`), await G(`window.__storylineReviewInspector.csv()`));
+    // The button itself: the file it downloads
+    await G(`(() => { window.__dl = null; const orig = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) { window.__dl = this.download; return; } return orig.call(this); }; document.getElementById('inspCsv').click(); HTMLAnchorElement.prototype.click = orig; return 1; })()`);
+    check('… the CSV button downloads "<title> LMS interactions.csv"', await G(`window.__dl`) === 'Plain SCORM course LMS interactions.csv', await G(`window.__dl`));
+    await I(`($, tab) => { tab('obj'); return 1; }`);
+    check('CSV on the Objectives tab: the objectives', /^#,ID,Status[\s\S]*safety,passed/.test(await G(`window.__storylineReviewInspector.csv()`)));
+    await I(`($, tab) => { tab('data'); return 1; }`);
+    check('CSV on the Data tab: every value', /^Element,Value,Source[\s\S]*cmi\.core\.lesson_status,/.test(await G(`window.__storylineReviewInspector.csv()`)));
     await I(`($, tab) => { tab('log'); return 1; }`);
     await sleep(300);
     saveScreenshot('inspector-log.png', (await cdp.send('Page.captureScreenshot', {}, page)).result.data);

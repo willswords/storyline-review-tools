@@ -35,14 +35,47 @@
   function fixesOn(el) {
     const out = [];
     if (!el || el.nodeType !== 1) return out;
-    if (el.localName === 'script' && !el.src && el.textContent.trim()) out.push({ kind: 'script', key: 'code:' + el.textContent, code: el.textContent });
+    if (el.localName === 'script' && !el.src && el.textContent.trim()) out.push(fixFor('script', 'code:', el.textContent));
     for (const a of el.attributes) {
-      if (/^on/i.test(a.name) && a.value.trim()) out.push({ kind: 'handler', key: 'on:' + a.value, code: a.value, name: a.name });
-      else if (jsLink(a.value)) { const c = linkCode(a.value); if (c.trim()) out.push({ kind: 'link', key: 'code:' + c, code: c, name: a.name }); }
+      if (/^on/i.test(a.name) && a.value.trim()) out.push(fixFor('handler', 'on:', a.value, { name: a.name }));
+      else if (jsLink(a.value)) { const c = linkCode(a.value); if (c.trim()) out.push(fixFor('link', 'code:', c, { name: a.name })); }
     }
     return out.filter(f => f.code.length <= MAX_CODE);
   }
 
+  // <template> (the same in fixes.js: tests/test-fixes.js checks)
+  // Code whose numbers and quoted strings vary (toggleOption(0), toggleOption(1), …) is fixed once, as a pattern: each
+  // literal becomes __srt_v[i], passed in when it runs. Not for code with / (a regular expression's {2} isn't a
+  // number) or ` (template strings).
+  function templateOf(code) {
+    if (/[`/]/.test(code)) return null;
+    const values = [];
+    let bad = false;
+    const t = code.replace(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|(?<![\w$.])\d+(?:\.\d+)?(?![\w$.])/g, m => {
+      let v;
+      try {
+        if (m[0] === '"') v = JSON.parse(m);
+        else if (m[0] === "'") v = JSON.parse('"' + m.slice(1, -1).replace(/\\'/g, "'").replace(/"/g, '\\"') + '"');
+        else v = Number(m);
+      } catch (e) { bad = true; }
+      values.push(v);
+      return '__srt_v[' + (values.length - 1) + ']';
+    });
+    return bad || !values.length ? null : { code: t, values };
+  }
+  // </template>
+  // The fix for a piece of code: for the exact text, or for its pattern. { key, fn, values } or null.
+  // (prefix: 'eval:', 'code:' or 'on:'; a pattern's key has ~ before the colon: 'on~:toggleOption(__srt_v[0])')
+  function findFix(prefix, code) {
+    if (FIXES[prefix + code]) return { key: prefix + code, fn: FIXES[prefix + code], values: [] };
+    const t = templateOf(code), key = t && prefix.replace(':', '~:') + t.code;
+    return t && FIXES[key] ? { key, fn: FIXES[key], values: t.values } : null;
+  }
+  // What's recorded for a fix: the pattern when there is one, so one fix covers every variation
+  function fixFor(kind, prefix, code, extra) {
+    const t = templateOf(code);
+    return Object.assign({ kind, key: t ? prefix.replace(':', '~:') + t.code : prefix + code, code }, t ? { template: t.code } : null, extra);
+  }
   const send = r => {
     try {
       const report = W.top && W.top.__storylineReviewBlocked;
@@ -56,9 +89,9 @@
   };
   // Blocked here: say what the text was. Chrome reports the same refusal too, with no text; that report is left out.
   let refusals = 0;
-  const blockedCode = (kind, key, code, extra) => {
+  const blockedCode = (fix, extra) => {
     refusals++;
-    send(Object.assign({ directive: 'script-src', blocked: 'eval', fix: code.length <= MAX_CODE ? { kind, key, code } : null, code: clip(code, 160) }, extra));
+    send(Object.assign({ directive: 'script-src', blocked: 'eval', fix: fix.code.length <= MAX_CODE ? fix : null, code: clip(fix.code, 160) }, extra));
   };
 
   // ── eval: a fix, or JSON (parsed), or refused ──
@@ -71,12 +104,12 @@
   const nativeEval = W.eval;
   W.eval = function (s) {
     if (typeof s !== 'string') return s;
-    const key = 'eval:' + s;
-    if (FIXES[key]) return run(key, FIXES[key], W, []);
+    const fix = findFix('eval:', s);
+    if (fix) return run(fix.key, fix.fn, W, [fix.values]);
     if (!s.trim()) return undefined;
     const json = asJson(s);
     if (json !== NOT_JSON) return json;
-    blockedCode('eval', key, s);
+    blockedCode(fixFor('eval', 'eval:', s));
     return nativeEval(s);   // (Chrome refuses it: an EvalError, as without this)
   };
 
@@ -88,7 +121,7 @@
     const fix = FIXES[key];
     if (fix) return function () { return run(key, fix, this, arguments); };
     if (args.length === 1 && /^\s*return\s+this\s*;?\s*$/.test(args[0])) return function () { return W; };   // (how libraries find the global object)
-    blockedCode('function', key, args[args.length - 1] || '', { fix: { kind: 'function', key, code: args[args.length - 1] || '', params: args.slice(0, -1) } });
+    blockedCode({ kind: 'function', key, code: args[args.length - 1] || '', params: args.slice(0, -1) });
     return NativeFunction.apply(this, arguments);
   };
   Fn.prototype = NativeFunction.prototype;
@@ -100,9 +133,9 @@
     W[name] = function (handler) {
       const args = Array.prototype.slice.call(arguments);
       if (typeof handler === 'string') {
-        const key = 'code:' + handler, fix = FIXES[key];
-        if (fix) args[0] = function () { return run(key, fix, W, []); };
-        else if (handler.trim()) blockedCode('timer', key, handler, { timer: name });
+        const fix = findFix('code:', handler);
+        if (fix) args[0] = function () { return run(fix.key, fix.fn, W, [fix.values]); };
+        else if (handler.trim()) blockedCode(fixFor('timer', 'code:', handler), { timer: name });
       }
       return native.apply(W, args);
     };
@@ -113,13 +146,13 @@
   function bindHandlers(el) {
     for (const a of Array.from(el.attributes)) {
       if (!/^on/i.test(a.name)) continue;
-      const key = 'on:' + a.value, fix = FIXES[key];
+      const fix = findFix('on:', a.value);
       const had = bound.get(el) || {};
       if (had[a.name] && had[a.name][0] === a.value) continue;
       if (had[a.name]) el.removeEventListener(a.name.slice(2).toLowerCase(), had[a.name][1]);
       if (!fix) continue;
       // As the attribute would: "this" is the element, "event" the event, and returning false cancels it
-      const listener = function (event) { if (run(key, fix, this, [event]) === false) event.preventDefault(); };
+      const listener = function (event) { if (run(fix.key, fix.fn, this, [event, fix.values]) === false) event.preventDefault(); };
       el.addEventListener(a.name.slice(2).toLowerCase(), listener);
       had[a.name] = [a.value, listener];
       bound.set(el, had);
@@ -128,10 +161,10 @@
   const ranScripts = new WeakSet();
   function runScript(el) {
     if (ranScripts.has(el) || el.src) return;
-    const key = 'code:' + el.textContent, fix = FIXES[key];
+    const fix = findFix('code:', el.textContent);
     if (!fix) return;
     ranScripts.add(el);
-    try { run(key, fix, W, []); } catch (e) { /* (reported) */ }
+    try { run(fix.key, fix.fn, W, [fix.values]); } catch (e) { /* (reported) */ }
   }
   function scan(node) {
     if (!node || node.nodeType !== 1) return;
@@ -144,7 +177,7 @@
   let watching = false;
   // Called by __srt_fixes.js when it has loaded
   W.__storylineReviewFixesLoaded = () => {
-    if (watching || !Object.keys(FIXES).some(k => /^(on|code):/.test(k))) return;
+    if (watching || !Object.keys(FIXES).some(k => /^(on|code)~?:/.test(k))) return;
     watching = true;
     new MutationObserver(list => {
       for (const m of list) {
@@ -161,8 +194,8 @@
   document.addEventListener('click', e => {
     const a = e.target && e.target.closest && e.target.closest('[href]');
     if (!a || !jsLink(a.getAttribute('href'))) return;
-    const code = linkCode(a.getAttribute('href')), key = 'code:' + code;
-    if (FIXES[key]) { e.preventDefault(); try { run(key, FIXES[key], a, []); } catch (err) { /* (reported) */ } return; }
+    const fix = findFix('code:', linkCode(a.getAttribute('href')));
+    if (fix) { e.preventDefault(); try { run(fix.key, fix.fn, a, [fix.values]); } catch (err) { /* (reported) */ } return; }
     lastLink = a; lastLinkAt = Date.now();
   }, true);
 
@@ -173,7 +206,7 @@
     if ((!el || el.nodeType !== 1) && /script-src/.test(e.effectiveDirective || '') && e.blockedURI === 'inline' && lastLink && Date.now() - lastLinkAt < 1000) el = lastLink;
     // A handler that has a fix runs from it (the attribute is still refused, but nothing's lost)
     const fixes = fixesOn(el).filter(f => e.effectiveDirective !== 'script-src-attr' || f.kind === 'handler');
-    if (fixes.length && fixes.every(f => FIXES[f.key])) return;
+    if (fixes.length && fixes.every(f => FIXES[f.key] || findFix(f.key.slice(0, f.key.indexOf(':') + 1).replace('~', ''), f.code))) return;
     send({
       directive: e.effectiveDirective || e.violatedDirective || '', blocked: e.blockedURI || '', sample: e.sample || '',
       source: e.sourceFile || '', line: e.lineNumber || 0, element: describe(el), fixes

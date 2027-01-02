@@ -48,7 +48,11 @@ function scormZip(title = 'Plain SCORM course') {
     'content/index.html': `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>${title}</title>
 <script>
-  function pick(n) { document.body.setAttribute('data-picked', String(n)); }
+  // Each answer adds the next, with its own number in its handler (as a quiz builds each question's options)
+  function pick(n) {
+    document.body.setAttribute('data-picked', String(n));
+    if (n < 4) { var more = document.createElement('span'); more.innerHTML = '<button id="answer' + (n + 1) + '" onclick="pick(' + (n + 1) + ')">Answer ' + (n + 1) + '</button>'; document.body.appendChild(more); }
+  }
   function next() { document.body.setAttribute('data-next', 'ran'); }
   function findAPI(w) { for (var i = 0; w && i < 10; i++) { if (w.API) return w.API; if (w.parent === w) break; w = w.parent; } return null; }
   var api = null;

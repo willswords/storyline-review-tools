@@ -164,6 +164,9 @@ const EXT = path.join(__dirname, '..');
     check('… the fix is written into the copy of the course', /__storylineReviewFixes/.test(await frameEval(`(d, w) => Object.keys(w.__storylineReviewFixes).join(' ') && [...d.scripts].map(s => s.src).join(' ') + ' __storylineReviewFixes'`)) && /__srt_fixes\.js/.test(await frameEval(`(d) => [...d.scripts].map(s => s.src).join(' ')`)));
     await frameEval(`(d) => { d.getElementById('answer2').click(); d.getElementById('nextLink').click(); return true; }`);
     check('… the handler added while it runs, and the javascript: link, work', !!(await wait(async () => { const b = await data(); return b.picked === '2' && b.next === 'ran'; })), JSON.stringify(await data()));
+    // A handler it adds later, with a number it hadn't used before the fix: the same pattern, so it works too
+    await frameEval(`(d) => { d.getElementById('answer3').click(); return true; }`);
+    check('… a new handler with a different number (pick(3)) works from the same fix', !!(await wait(async () => (await data()).picked === '3')) && !!(await frameEval(`(d) => !!d.getElementById('answer4')`)), JSON.stringify(await data()));
     check('… code using the variables around its eval fails when it runs, and the page says why', !!(await wait(() => G(`/Fixed, but it failed when it ran: ReferenceError: local is not defined/.test(document.getElementById('blocked').textContent)`))) && (await data()).local === 'ReferenceError', await G(`document.getElementById('blocked').textContent`));
     check('… nothing else to fix, and a note says the fixes are in place', await G(`!document.getElementById('btnFix') && !document.getElementById('fixesNote').hidden && /7 pieces of code/.test(document.getElementById('fixesNote').textContent)`), await G(`document.getElementById('fixesNote').textContent`));
     await G(`(document.querySelector('#blocked details') && (document.querySelector('#blocked details').open = true), 1)`);

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.1
+
+- **Fix and restart** fixes code that differs only in its numbers and quoted strings once, as a pattern. A quiz whose options each get a handler like `toggleOption(0)`, `toggleOption(1)` needed a fix for every option of every question; one fix now covers them all, including questions not reached yet. (If a pattern isn't valid JavaScript on its own, the exact code is fixed instead.)
+
 ## 1.12.0
 
 - **Fix and restart** for code a course builds from text, which Chrome blocks in a page inside an extension. The page offers it above the course: the extension writes the code the course tried to run (`eval`, `new Function`, `setTimeout` or `setInterval` with a string, handlers and `<script>`s added while it runs, `javascript:` links) into a file in its copy of the course, as real functions, and plays the course again. Your .zip isn't changed; **Remove the fixes** takes them away.

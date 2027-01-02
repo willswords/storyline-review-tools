@@ -25,18 +25,41 @@
   }
   const exportNames = code => declaredNames(code).map(n => '\ntry { window[' + JSON.stringify(n) + '] = ' + n + '; } catch (e) {}').join('');
 
-  // The functions to try for a piece of code, in order: the first that's valid JavaScript is used
+  // <template> (the same in fixes.js: tests/test-fixes.js checks)
+  // Code whose numbers and quoted strings vary (toggleOption(0), toggleOption(1), …) is fixed once, as a pattern: each
+  // literal becomes __srt_v[i], passed in when it runs. Not for code with / (a regular expression's {2} isn't a
+  // number) or ` (template strings).
+  function templateOf(code) {
+    if (/[`/]/.test(code)) return null;
+    const values = [];
+    let bad = false;
+    const t = code.replace(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|(?<![\w$.])\d+(?:\.\d+)?(?![\w$.])/g, m => {
+      let v;
+      try {
+        if (m[0] === '"') v = JSON.parse(m);
+        else if (m[0] === "'") v = JSON.parse('"' + m.slice(1, -1).replace(/\\'/g, "'").replace(/"/g, '\\"') + '"');
+        else v = Number(m);
+      } catch (e) { bad = true; }
+      values.push(v);
+      return '__srt_v[' + (values.length - 1) + ']';
+    });
+    return bad || !values.length ? null : { code: t, values };
+  }
+  // </template>
+
+  // The functions to try for a piece of code, in order: the first that's valid JavaScript is used. For a pattern
+  // (templateOf), the values it was seen with come in as __srt_v.
   function sources(fix) {
-    const code = fix.code;
+    const code = fix.template || fix.code;
     if (fix.kind === 'eval') {
-      const expression = 'function () { return (\n' + code + '\n); }';                // an expression: its value, as eval returns it
-      const statements = 'function () {\n' + code + '\n;' + exportNames(code) + '\n}';  // statements (their last value isn't returned)
+      const expression = 'function (__srt_v) { return (\n' + code + '\n); }';                // an expression: its value, as eval returns it
+      const statements = 'function (__srt_v) {\n' + code + '\n;' + exportNames(code) + '\n}';  // statements (their last value isn't returned)
       // (function f() {} is an expression too, but eval declares it)
       return /^\s*(?:async\s+)?(?:function\b|class\b|var\b|let\b|const\b)/.test(code) ? [statements, expression] : [expression, statements];
     }
     if (fix.kind === 'function') return ['function (' + (fix.params || []).join(', ') + ') {\n' + code + '\n}'];
-    if (fix.kind === 'handler') return ['function (event) {\n' + code + '\n}'];
-    return ['function () {\n' + code + '\n;' + exportNames(code) + '\n}'];   // a timer, a javascript: link, a <script>
+    if (fix.kind === 'handler') return ['function (event, __srt_v) {\n' + code + '\n}'];
+    return ['function (__srt_v) {\n' + code + '\n;' + exportNames(code) + '\n}'];   // a timer, a javascript: link, a <script>
   }
 
   // The file: each fix as F["<kind>:<text>"] = function …
@@ -56,7 +79,7 @@
     return tag + html;
   }
 
-  const api = { FILE, LIST, declaredNames, sources, fileText, patchHtml };
+  const api = { FILE, LIST, templateOf, declaredNames, sources, fileText, patchHtml };
   if (typeof module === 'object' && module.exports) { module.exports = api; return; }
   root.__storylineReviewFixTools = api;
 
@@ -106,6 +129,11 @@
     }
   }
 
+  async function firstValid(id, fix) {
+    for (const s of sources(fix)) if (await valid(id, s)) return s;
+    return null;
+  }
+
   // Add fixes ({ kind, key, code, params }) to the package's. Resolves to { added: [fix], invalid: [fix] }: the code that
   // isn't JavaScript on its own can't be fixed.
   async function add(id, wanted) {
@@ -115,9 +143,13 @@
     for (const f of wanted) {
       if (have.has(f.key)) continue;
       have.add(f.key);
-      let source = null;
-      for (const s of sources(f)) if (await valid(id, s)) { source = s; break; }
-      if (source) added.push({ kind: f.kind, key: f.key, code: f.code, params: f.params || undefined, source });
+      let fix = f, source = await firstValid(id, f);
+      // A pattern that isn't valid JavaScript (a quoted object key, say, can't be a value): the exact text instead
+      if (!source && f.template) {
+        fix = Object.assign({}, f, { key: f.key.slice(0, f.key.indexOf(':') + 1).replace('~', '') + f.code, template: undefined });
+        if (!have.has(fix.key)) { have.add(fix.key); source = await firstValid(id, fix); }
+      }
+      if (source) added.push({ kind: fix.kind, key: fix.key, code: fix.code, template: fix.template || undefined, params: fix.params || undefined, source });
       else invalid.push(f);
     }
     const all = list.concat(added);
